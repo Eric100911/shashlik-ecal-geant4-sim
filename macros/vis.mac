@@ -1,0 +1,14 @@
+# Choose the viewer through Geant4's native selection.
+# On an X11 installation, launch with G4VIS_DEFAULT_DRIVER=OGLSX.
+/control/verbose 1
+/run/initialize
+/random/setSeeds 20261112 105
+/vis/open
+/control/execute vis_scene.mac
+/vis/viewer/set/autoRefresh true
+/vis/viewer/flush
+
+# Other orientations can be entered in the session:
+# /vis/viewer/set/viewpointVector 1 0 0
+# /vis/viewer/set/viewpointVector 0 0 -1
+# /run/beamOn 1

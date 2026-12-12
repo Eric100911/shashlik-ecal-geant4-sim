@@ -1,0 +1,9 @@
+/control/verbose 1
+/run/initialize
+/geometry/test/recursion_start 0
+/geometry/test/recursion_depth -1
+/geometry/test/resolution 1000
+/geometry/test/run placed
+/vis/ASCIITree/verbose 16
+/vis/ASCIITree/set/outFile output/phase1/geometry_tree.txt
+/vis/drawTree World

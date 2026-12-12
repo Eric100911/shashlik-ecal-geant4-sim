@@ -1,0 +1,19 @@
+# Create output/phase1/reset_seed before running this check.
+# Compare event 1 of reset_check_run0.root against event 0 of reset_check_run1.root.
+/control/verbose 1
+/run/verbose 1
+/run/initialize
+/random/setSeeds 20261112 106
+/random/setDirectoryName output/phase1/reset_seed
+/random/setSavingFlag 1
+/random/saveEachEventFlag 1
+/analysis/setFileName output/phase1/reset_check
+/run/beamOn 2
+
+/random/setSavingFlag 0
+/random/resetEngineFrom run0evt1.rndm
+/run/beamOn 1
+
+# This beam misses the detector and must still produce a complete zero-deposit row.
+/gun/position 900 900 -5000 mm
+/run/beamOn 1

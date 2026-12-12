@@ -1,0 +1,133 @@
+# Phase 1 验证报告
+
+## 环境
+
+验证使用 AlmaLinux 9.7（x86-64）和 CERN CVMFS 的 `LCG_110a/x86_64-el9-gcc13-opt` 环境。
+
+| 项目 | 实际环境 |
+|---|---|
+| Geant4 | 11.4.2 |
+| CMake | 3.30.6 |
+| C++ | GCC 13.1.0 |
+| Python | 3.13.11 |
+| 分析库 | uproot 5.7.1、NumPy 2.4.4、Matplotlib 3.11.0、Awkward 2.9.0 |
+| Geant4 物理数据库 | `/cvmfs/geant4.cern.ch/share/data`，12 项均可访问 |
+| `Geant4Config.cmake` | `/cvmfs/sft.cern.ch/lcg/releases/Geant4/11.4.2-3e5c4/x86_64-el9-gcc13-opt/lib64/cmake/Geant4/Geant4Config.cmake` |
+| 图形环境 | 安装版具备 OpenGL X11，无 Qt。当前会话的 X11 display 无法连接。 |
+
+使用安装目录 `share/Geant4/examples/basic` 下同版本的 B1、B4a 和 B4c。课程提供的应用开发指南是 11.5 版，参考了其几何、用户动作和 Analysis Manager 章节。
+
+主机已有 Expat 2.5.0 运行库，缺少开发头文件。配置时用 `EXPAT_ROOT` 指向 CVMFS 已有的 2.7.1 开发目录。CMake 缓存使用该目录的头文件和共享库，`ldd build/calo_demo` 确认程序解析到同一目录的 `libexpat.so.1`。
+
+```bash
+source /cvmfs/sft.cern.ch/lcg/views/LCG_110a/x86_64-el9-gcc13-opt/setup.sh
+export EXPAT_ROOT=/cvmfs/sft.cern.ch/lcg/releases/expat/2.7.1-17beb/x86_64-ubuntu2204-gcc11-opt
+cmake -S . -B build
+cmake --build build -j 4
+```
+
+## 几何
+
+```bash
+mkdir -p output/phase1
+./build/calo_demo macros/check_geometry.mac > output/phase1/geometry.log 2>&1
+```
+
+构造时开启 placement overlap 检查。初始化后执行 `/geometry/test/run placed`，Geant4 递归检查所有普通子体积。日志中构造和独立测试各给出 110 个 `OK!`，独立测试显示 `Geometry overlaps check completed !`。两轮共 220 项，未出现 overlap 或 Geant4 异常。
+
+同时用 Geant4 ASCIITree 的详细模式导出 [geometry_tree.txt](../output/phase1/geometry_tree.txt)。逐行解析物理放置、copy number、材料、密度和全局 extent，并与设计值比较。
+
+| 检查 | 结果 |
+|---|---|
+| SPD、PS、ECAL 灵敏层 | 各 36 个 `C8H8_Demo` 单元，密度 1.0 g/cm³。z 范围依次为 0–15、56–71、73–77 mm。 |
+| 铅板 | 两块独立的 `G4_Pb` 体积，z 范围为 28–43 和 71–73 mm。 |
+| 空气间隙 | 15–28 和 43–56 mm 内使用 World 的 `G4_AIR`。 |
+| 横向放置 | 三层均有唯一的 ID 0–35，边长 200 mm。对每个 ID，三层的 x/y extent 相同，整层及两块铅板均覆盖 ±600 mm。 |
+| World 边界 | x/y 为 ±1000 mm，z 为 ±6000 mm。77 mm 厚的探测器、cell 中心入射点和边界入射点都位于 World 内。 |
+
+## 粒子输运
+
+从项目根目录使用编译得到的 `calo_demo` 执行四个 100 事例 macro。
+
+```bash
+./build/calo_demo macros/run_electron.mac
+./build/calo_demo macros/run_gamma.mac
+./build/calo_demo macros/run_pion.mac
+./build/calo_demo macros/run_boundary.mac
+```
+
+四组均完成初始化和输运，日志未出现 Geant4 异常或导航异常。运行时材料阈值表显示 gamma、e⁻、e⁺ 和 proton 的默认 range cut 均为 0.7 mm，能量阈值随材料而变。四组的动能均为 1000 MeV，方向为 `(0, 0, 1)`。
+
+在加入完整几何前，先用临时 macro 执行 `/run/initialize`、`/random/setSeeds 20261112 101`、`/tracking/verbose 1` 和 `/run/beamOn 1`，确认默认粒子枪能产生一个事例。初次启动检查发现 Geant4 的 `/control/execute` 将宏路径周围的引号视为文件名的一部分，移除后该测试通过。 [source_smoke.log](../output/phase1/source_smoke.log)
+
+| 测试 | PDG ID | 顶点（mm） | 随机种子 | ROOT |
+|---|---:|---|---|---|
+| 电子 | 11 | (100, 100, −5000) | 20261112, 101 | [electron_run0.root](../output/phase1/electron_run0.root) |
+| 光子 | 22 | (100, 100, −5000) | 20261112, 102 | [gamma_run0.root](../output/phase1/gamma_run0.root) |
+| 正 pion | 211 | (100, 100, −5000) | 20261112, 103 | [pion_run0.root](../output/phase1/pion_run0.root) |
+| 中心边界电子 | 11 | (0, 0, −5000) | 20261112, 104 | [boundary_run0.root](../output/phase1/boundary_run0.root) |
+
+## ROOT 与诊断图
+
+在同一个 LCG 环境下执行下列检查。缓存目录用于当前服务器的字体和 Matplotlib 配置。
+
+```bash
+export XDG_CACHE_HOME="$(mktemp -d /tmp/calo-cache.XXXXXX)"
+export MPLCONFIGDIR="$XDG_CACHE_HOME/matplotlib" PYTHONNOUSERSITE=1
+inspect_case() {
+  local sample="$1" pdgid="$2" xy="$3"
+  python3 analysis/inspect_hits.py "output/phase1/${sample}_run0.root" \
+    --expect-events 100 --expect-pdgid "$pdgid" --expect-energy 1000 \
+    --expect-position "$xy" "$xy" -5000 --expect-direction 0 0 1
+}
+inspect_case electron 11 100
+inspect_case gamma 22 100
+inspect_case pion 211 100
+inspect_case boundary 11 0
+```
+
+四个 ROOT 文件都可读取，`run_id` 为 0，`event_id` 完整覆盖 0–99。生成粒子的 PDG ID、动能、顶点和方向逐行符合上表。三列逐 cell 能量各有 `100 × 36` 个值，ROOT 对应列的类型为 `vector<double>`。所有沉积能量有限且非负。逐层求和与对应总量之差最大为 `7.11 × 10⁻¹⁵ MeV`。
+
+光子样本包含 13 个全零沉积事例。事例 4 的 PS、ECAL 灵敏层和两块铅板都有沉积，紧接着的事例 5 的所有数组和标量均为零。四组沉积均存在事例间涨落，图表用于输运和计分检查。
+
+另用随机状态回放单独验证事例清零。
+
+```bash
+mkdir -p output/phase1/reset_seed
+./build/calo_demo macros/check_event_reset.mac > output/phase1/reset_check.log 2>&1
+```
+
+Run 0 的事例 0 在全部五个计分组件中均有沉积。保存事例 1 的初始随机状态，在 Run 1 中重放同一事例。除了 `run_id` 和 `event_id`，16 列 truth 与沉积数据逐字节相同，其中包括 108 个 cell 值。这说明同一 Run 的事例 1 没有继承事例 0 的沉积。Run 2 改用 `(900, 900, −5000) mm` 的束流顶点，仍写出一行，其五项沉积标量和全部 cell 均为零。 [重置验证日志](../output/phase1/reset_analysis.log)
+
+[cell_geometry.csv](../output/phase1/cell_geometry.csv) 中的 36 个中心点与原生几何树逐层一一对应，108 处坐标比较均一致。用非对角线的 cell 10 检查 Matplotlib 网格，能量绘制在 `(300, −300) mm`，横纵坐标均按物理方向递增。实际电子样本中，cell 中心入射时三层都以 cell 21 为主。中心边界样本中，三层的主要沉积都位于共用原点的四个 cell 14、15、20、21。
+
+四个样本共生成 12 张诊断图，每组包括 `energy_distributions.png`、`run0_event0_cell_maps.png`、`mean_cell_maps.png`。光子的事例 0 为全零沉积，使用 `--event 2` 可选择一个非零事例。ROOT 类型、逐组能量统计及各层有沉积的 cell ID 见 [交叉检查日志](../output/phase1/analysis_crosscheck.log)。
+
+## 可视化
+
+```bash
+env -u DISPLAY ./build/calo_demo macros/vis_offscreen.mac > output/phase1/vis_offscreen.log 2>&1
+```
+
+Geant4 的 ToolsSG 后端成功离屏导出 5 张 1200 × 900 PNG。整体图可见堆叠结构，纵向图可分辨 5 个组件和 2 段空气间隙，沿 z 轴观察时可数出 6 × 6 个单元。 [三维图](../output/phase1/geometry_3d.png) · [纵向图](../output/phase1/geometry_longitudinal.png) · [横向图](../output/phase1/geometry_transverse.png)
+
+两张输运图可见入射电子及分叉的光子、正电子径迹。可视化 Run 的 ROOT truth 分别确认粒子从 `(100, 100, −5000) mm` 和 `(0, 0, −5000) mm` 沿 `+z` 入射。当前环境的 X11 交互 OpenGL 窗口仍待在可用显示会话中实测。 [单元中心入射](../output/phase1/transport_electron.png) · [边界入射](../output/phase1/transport_boundary.png)
+
+还实测了交互式终端入口。在独立目录启动程序，不传 batch macro，输入一次 `/run/beamOn 1` 后正常退出，生成一份 ROOT 文件和 ToolsSG PNG。 [交互测试日志](../output/phase1/interactive.log)
+
+```bash
+mkdir -p output/phase1/interactive_session
+(
+  cd output/phase1/interactive_session
+  printf '%s\n' '/analysis/setFileName terminal' '/run/beamOn 1' 'exit' |
+    env -u DISPLAY G4VIS_DEFAULT_DRIVER=TSG_OFFSCREEN ../../../build/calo_demo > ../interactive.log 2>&1
+)
+```
+
+同样的交互测试再次运行后，程序生成 `terminal_run0_1.root`，已有 `terminal_run0.root` 的 SHA-256 保持一致。 [重跑日志](../output/phase1/rerun_verified.log)
+
+## 运行问题与剩余验证
+
+- CMake 查找 Expat 开发文件的问题由已有的 CVMFS 目录解决。Geant4 的 macro 路径引号问题在源验证时修正。
+- 此沙箱中 uproot 默认路径读取会等待异步文件系统。检查脚本把本地二进制文件对象直接交给 uproot，用同一套检查验证了实际的 Geant4 ROOT 文件。
+- 图形验证已覆盖离屏导出与交互终端，带窗口的 OpenGL 操作待在支持 X11 的环境中验证。材料密度仍是设定值。
