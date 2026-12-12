@@ -1,3 +1,9 @@
 /build*/
 /output/
 __pycache__/
+
+# Local course reference PDFs.
+/REF/
+
+# Default Geant4 ToolsSG images from interactive sessions.
+/g4tsg_offscreen_*.png
