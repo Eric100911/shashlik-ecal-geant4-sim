@@ -1,6 +1,7 @@
 #include "PrimaryGeneratorAction.hh"
 
 #include <cmath>
+#include <stdexcept>
 
 #include "DetectorConfig.hh"
 #include "G4GenericMessenger.hh"
@@ -13,6 +14,9 @@ PrimaryGeneratorAction::PrimaryGeneratorAction()
     : gun_(std::make_unique<G4ParticleGun>(BeamConfig::particlesPerEvent)),
       messenger_(std::make_unique<G4GenericMessenger>(this, "/beam/", "Beam divergence"))
 {
+  messenger_->DeclareMethodWithUnit("totalEnergy", "GeV", &PrimaryGeneratorAction::SetTotalEnergy,
+                                    "Set total energy after selecting /gun/particle.")
+      .SetStates(G4State_Idle);
   auto& angle = messenger_->DeclarePropertyWithUnit(
       "maxTheta", "rad", maxTheta_, "Half-angle of a uniform solid-angle cone about /gun/direction.");
   angle.SetParameterName("theta", false).SetRange("theta >= 0 && theta <= 3.141592653589793");
@@ -25,8 +29,23 @@ PrimaryGeneratorAction::PrimaryGeneratorAction()
 
 PrimaryGeneratorAction::~PrimaryGeneratorAction() = default;
 
+void PrimaryGeneratorAction::SetTotalEnergy(G4double energy)
+{
+  const auto mass = gun_->GetParticleDefinition()->GetPDGMass();
+  if (!std::isfinite(energy) || energy < mass) {
+    throw std::invalid_argument("Total energy must be finite and at least the particle rest energy");
+  }
+  gun_->SetParticleEnergy(energy - mass);
+}
+
 void PrimaryGeneratorAction::GeneratePrimaries(G4Event* event)
 {
+  const auto vertex = gun_->GetParticlePosition();
+  if (std::abs(vertex.x()) >= DetectorConfig::worldSizeX / 2. ||
+      std::abs(vertex.y()) >= DetectorConfig::worldSizeY / 2. ||
+      std::abs(vertex.z()) >= DetectorConfig::worldSizeZ / 2.) {
+    throw std::invalid_argument("Gun vertex must be inside the configured world");
+  }
   const auto axis = gun_->GetParticleMomentumDirection();
   if (maxTheta_ > 0.) {
     const auto cosTheta = 1. - G4UniformRand() * (1. - std::cos(maxTheta_));

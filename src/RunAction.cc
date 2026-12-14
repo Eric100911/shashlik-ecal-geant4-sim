@@ -10,7 +10,10 @@
 #include "DetectorConfig.hh"
 #include "EventAction.hh"
 #include "G4AnalysisManager.hh"
+#include "G4Material.hh"
 #include "G4Run.hh"
+#include "G4Version.hh"
+#include "Randomize.hh"
 #include "G4ios.hh"
 
 namespace fs = std::filesystem;
@@ -42,7 +45,7 @@ void WriteGeometry(const fs::path& directory)
   std::ostringstream cells;
   cells.imbue(std::locale::classic());
   cells << std::setprecision(15) << "cell_id,ix,iy,x_center_mm,y_center_mm\n";
-  for (G4int id = 0; id < DetectorConfig::cellCount; ++id) {
+  for (G4int id = 0; id < DetectorConfig::CellCount(); ++id) {
     const auto ix = DetectorConfig::CellX(id);
     const auto iy = DetectorConfig::CellY(id);
     cells << id << ',' << ix << ',' << iy << ','
@@ -63,7 +66,6 @@ void WriteGeometry(const fs::path& directory)
 
 }  // namespace
 
-// Question: "analysis->CreateNtupleIColumn/CreateNtupleDColumn"?
 RunAction::RunAction(EventAction& eventAction)
 {
   auto* analysis = G4AnalysisManager::Instance();
@@ -93,6 +95,76 @@ RunAction::RunAction(EventAction& eventAction)
   analysis->CreateNtupleDColumn("GEN_decay_py", eventAction.decayPy_);
   analysis->CreateNtupleDColumn("GEN_decay_pz", eventAction.decayPz_);
   analysis->FinishNtuple();
+
+  analysis->CreateNtuple("metadata", "Run configuration");
+  for (const auto* name : {"detector_version", "production_date", "git_commit", "geant4_version",
+                           "physics_list", "world_material"}) {
+    analysis->CreateNtupleSColumn(name);
+  }
+  for (const auto* name : {"run_id", "nx", "ny", "layer_count", "random_seed_1", "random_seed_2"}) {
+    analysis->CreateNtupleIColumn(name);
+  }
+  for (const auto* name : {"world_x_mm", "world_y_mm", "world_z_mm", "cell_size_x_mm",
+                           "cell_size_y_mm", "spd_thickness_mm", "gap_thickness_mm",
+                           "converter_thickness_mm", "ps_thickness_mm", "absorber_thickness_mm",
+                           "active_thickness_mm", "c8h8_density_g_cm3", "converter_X0",
+                           "absorber_X0", "active_X0", "ecal_X0"}) {
+    analysis->CreateNtupleDColumn(name);
+  }
+  analysis->FinishNtuple();
+
+  production_.DeclareProperty("date", date_).SetStates(G4State_Idle);
+  production_.DeclareMethod("seeds", &RunAction::SetSeeds, "Set and record both seeds for this run")
+      .SetStates(G4State_Idle);
+}
+
+void RunAction::SetSeeds(G4int first, G4int second)
+{
+  if (first <= 0 || second <= 0) {
+    throw std::invalid_argument("Production seeds must be positive");
+  }
+  seeds_[0] = first;
+  seeds_[1] = second;
+  G4Random::setTheSeeds(seeds_);
+}
+
+void RunAction::WriteMetadata(const G4Run* run)
+{
+  constexpr G4int table = 1;
+  auto* analysis = G4AnalysisManager::Instance();
+  G4int column = 0;
+  analysis->FillNtupleSColumn(table, column++, DetectorConfig::version);
+  analysis->FillNtupleSColumn(table, column++, date_);
+  analysis->FillNtupleSColumn(table, column++, CALO_REVISION);
+  analysis->FillNtupleSColumn(table, column++, G4Version);
+  analysis->FillNtupleSColumn(table, column++, "FTFP_BERT");
+  analysis->FillNtupleSColumn(table, column++, DetectorConfig::worldMaterial);
+  analysis->FillNtupleIColumn(table, column++, run->GetRunID());
+  analysis->FillNtupleIColumn(table, column++, DetectorConfig::nx);
+  analysis->FillNtupleIColumn(table, column++, DetectorConfig::ny);
+  analysis->FillNtupleIColumn(table, column++, DetectorConfig::layerCount);
+  analysis->FillNtupleIColumn(table, column++, seeds_[0]);
+  analysis->FillNtupleIColumn(table, column++, seeds_[1]);
+  for (auto length : {DetectorConfig::worldSizeX, DetectorConfig::worldSizeY,
+                      DetectorConfig::worldSizeZ, DetectorConfig::cellSizeX,
+                      DetectorConfig::cellSizeY, DetectorConfig::spdThickness,
+                      DetectorConfig::vacuumGapThickness, DetectorConfig::converterThickness,
+                      DetectorConfig::psThickness, DetectorConfig::absorberThickness,
+                      DetectorConfig::ecalActiveThickness}) {
+    analysis->FillNtupleDColumn(table, column++, length / CLHEP::mm);
+  }
+  const auto* active = G4Material::GetMaterial("C8H8_Demo");
+  const auto* lead = G4Material::GetMaterial("G4_Pb");
+  const auto absorber = DetectorConfig::layerCount * DetectorConfig::absorberThickness / lead->GetRadlen();
+  const auto scint = DetectorConfig::layerCount * DetectorConfig::ecalActiveThickness / active->GetRadlen();
+  analysis->FillNtupleDColumn(table, column++, active->GetDensity() / (CLHEP::g / CLHEP::cm3));
+  analysis->FillNtupleDColumn(table, column++, DetectorConfig::converterThickness / lead->GetRadlen());
+  analysis->FillNtupleDColumn(table, column++, absorber);
+  analysis->FillNtupleDColumn(table, column++, scint);
+  analysis->FillNtupleDColumn(table, column++, absorber + scint);
+  if (!analysis->AddNtupleRow(table)) {
+    throw std::runtime_error("Could not write run metadata");
+  }
 }
 
 void RunAction::BeginOfRunAction(const G4Run* run)
@@ -100,7 +172,8 @@ void RunAction::BeginOfRunAction(const G4Run* run)
   auto* analysis = G4AnalysisManager::Instance();
   fileBase_ = analysis->GetFileName();
   fs::path prefix(std::string(fileBase_.c_str()));
-  if (prefix.extension() == ".root") {
+  const bool explicitName = prefix.extension() == ".root";
+  if (explicitName) {
     prefix.replace_extension();
   }
   if (!prefix.parent_path().empty()) {
@@ -108,7 +181,11 @@ void RunAction::BeginOfRunAction(const G4Run* run)
   }
   WriteGeometry(prefix.parent_path());
 
-  const auto stem = prefix.string() + "_run" + std::to_string(run->GetRunID());
+  // Production macros supply a complete name. Keep run suffixes for legacy prefixes.
+  auto stem = prefix.string();
+  if (!explicitName || run->GetRunID() != 0) {
+    stem += "_run" + std::to_string(run->GetRunID());
+  }
   auto fileName = stem + ".root";
   for (unsigned suffix = 1; fs::exists(fileName); ++suffix) {
     fileName = stem + "_" + std::to_string(suffix) + ".root";
@@ -116,6 +193,7 @@ void RunAction::BeginOfRunAction(const G4Run* run)
   if (!analysis->OpenFile(fileName)) {
     throw std::runtime_error("Could not open ROOT output: " + fileName);
   }
+  WriteMetadata(run);
 }
 
 void RunAction::EndOfRunAction(const G4Run*)
@@ -124,6 +202,7 @@ void RunAction::EndOfRunAction(const G4Run*)
   const auto wrote = analysis->Write();
   const auto closed = analysis->CloseFile();
   analysis->SetFileName(fileBase_);
+  seeds_[0] = seeds_[1] = 0;
   if (!wrote || !closed) {
     throw std::runtime_error("Could not finish writing the ROOT output");
   }

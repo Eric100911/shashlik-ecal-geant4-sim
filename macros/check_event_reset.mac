@@ -2,8 +2,10 @@
 # Compare event 1 of reset_check_run0.root against event 0 of reset_check_run1.root.
 /control/verbose 1
 /run/verbose 1
+/control/execute config/detector/v01.mac
 /run/initialize
-/random/setSeeds 20261112 106
+/control/execute config/beam/cell55.mac
+/production/seeds 20261112 106
 /random/setDirectoryName output/phase2/reset_seed
 /random/setSavingFlag 1
 /random/saveEachEventFlag 1

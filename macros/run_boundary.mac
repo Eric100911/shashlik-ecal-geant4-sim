@@ -1,11 +1,10 @@
 /control/verbose 1
 /run/verbose 1
+/control/execute config/detector/v01.mac
 /run/initialize
-/random/setSeeds 20261112 104
+/production/seeds 20261112 104
 /analysis/setFileName output/phase2/boundary
 /gun/particle e-
 /gun/energy 1 GeV
-/gun/position 0 0 -5000 mm
-/gun/direction 0 0 1
-/beam/maxTheta 0 rad
+/control/execute config/beam/perpendicular.mac
 /run/beamOn 100

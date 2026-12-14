@@ -1,8 +1,10 @@
 # Choose the viewer through Geant4's native selection.
 # On an X11 installation, launch with G4VIS_DEFAULT_DRIVER=OGLSX.
 /control/verbose 1
+/control/execute config/detector/v01.mac
 /run/initialize
-/random/setSeeds 20261112 105
+/control/execute config/beam/cell55.mac
+/production/seeds 20261112 105
 /vis/open
 /control/execute vis_scene.mac
 /vis/viewer/set/autoRefresh true

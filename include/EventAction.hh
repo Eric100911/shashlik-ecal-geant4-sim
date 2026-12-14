@@ -11,8 +11,6 @@ class RunAction;
 
 class EventAction : public G4UserEventAction {
 public:
-  EventAction();
-
   void BeginOfEventAction(const G4Event*) override;
   void EndOfEventAction(const G4Event* event) override;
 

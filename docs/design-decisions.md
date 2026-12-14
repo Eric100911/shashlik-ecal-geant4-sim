@@ -2,15 +2,15 @@
 
 | 决策 | 当前用途与边界 | 后续可讨论的方案 |
 |---|---|---|
-| 原生 C++ 几何与 `DetectorConfig` | 在同一处修改尺寸、层厚、密度，再由构造与映射使用同一组计算。固定结构下，源码直接呈现放置逻辑。 | 需要外部交换或运行时配置时，对比参数文件、GDML 与原生构建。 |
+| 原生 C++ 几何与 `DetectorConfig` | 使用原生 G4GenericMessenger 读入外部宏中的尺寸、层厚、密度，构造与映射使用同一组计算。固定结构下，源码直接呈现放置逻辑。 | 需要与外部工具交换几何时再考虑 GDML。 |
 | 循环使用 `G4PVPlacement` | 同层单元共享 Solid 和 Logical Volume。深度 0 的 copy number 对应 cell，父周期编号对应 layer。 | 将来可以比较 `G4PVReplica` 与 `G4PVParameterised` 的编号、几何限制及维护成本。 |
-| `C8H8_Demo` | 使用自然同位素碳、氢各八个原子，SPD、PS 和 ECAL 灵敏层共享。密度 1.0 g/cm³ 是独立配置的临时假设。两段 13 mm 间隙显式填充 G4_Galactic。 | 确认真实材料、密度与间隙介质后再调整。光学属性须由材料及读出模型确定。 |
+| `C8H8_Demo` | 使用自然同位素碳、氢各八个原子，SPD、PS 和 ECAL 灵敏层共享。按 ECAL 的 24.1 X₀ 反推密度为 0.964 g/cm³，对照配置为 1.000 g/cm³。两段 13 mm 间隙显式填充 G4_Galactic。 | 确认真实材料、密度与间隙介质后再调整。光学属性须由材料及读出模型确定。 |
 | `FTFP_BERT` | 直接使用 Geant4 提供的过程配置与默认 Production Cuts。 | 待确定正式层厚、观测量和精度要求后，再讨论 cuts 和电磁配置。 |
 | `G4ParticleGun` | macro 设置顶点、动能、轴方向和可选的均匀立体角锥。 | 后续若需束斑、能谱或角分布，评估 GPS 或自定义源。 |
 | `SteppingAction` | 逐步计分过程可以沿 PreStepPoint、Touchable、copy number 直接阅读。 | 体积和观测量增加后，与 B4c 的 Sensitive Detector、Hits Collection 比较。 |
 | 串行执行 | 每次只处理一个 Event，事件缓冲区与 ROOT 文件生命周期清晰。 | 有生产需求时再评估并行运行、随机种子管理和 ntuple 合并。 |
 | 事例级 ROOT ntuple | 保留 SPD、PS 和 ECAL 每个体素的原始沉积与初级粒子及 π⁰ 直接衰变 truth。由分析端按需投影。 | 形成正式数据定义后再讨论稀疏 hits、分层索引、单位与版本约定。 |
-| 66 个采样周期 | 共用一个周期的体积定义，切换两周期验证时只需调整层数并重编译。 | 在事例重建阶段研究 seeding、能量刻度和簇射位置。 |
+| 66 个采样周期 | 共用一个周期的体积定义，在初始化前通过 /calo/ecal/layerCount 切换周期数。 | 在事例重建阶段研究 seeding、能量刻度和簇射位置。 |
 
 ## 物理列表与阈值
 

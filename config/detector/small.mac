@@ -1,0 +1,9 @@
+# Non-square grid for checking strides, coordinates and layer placement.
+/control/execute config/detector/v01.mac
+/calo/version small
+/calo/geometry/nx 4
+/calo/geometry/ny 3
+/calo/geometry/cellSizeX 4 cm
+/calo/geometry/cellSizeY 30 mm
+/calo/ecal/layerCount 2
+/calo/ecal/activeThickness 5 mm

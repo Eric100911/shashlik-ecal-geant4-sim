@@ -4,6 +4,12 @@
 
 从 [`main.cc`](../main.cc) 开始。`main()` 创建串行 RunManager，向它交付 `DetectorConstruction`、参考物理列表 `FTFP_BERT` 与 `ActionInitialization`，随后交由 Geant4 UI 执行 macro。串行 RunManager 接到 `ActionInitialization` 后调用 `Build()` 注册用户动作。`/run/initialize` 构建几何并初始化物理。`/run/beamOn` 进入 Run，并由 RunManager 调度事件循环。batch 与交互模式使用同一套几何、物理和用户动作。
 
+## 配置生效的时机
+
+`DetectorConstruction` 持有 [DetectorMessenger](../src/DetectorMessenger.cc)。每条 `/calo/` 指令在 PreInit 状态修改 [DetectorConfig](../include/DetectorConfig.hh) 中的运行时参数。基础值来自 [v01.mac](../config/detector/v01.mac)，派生尺寸、坐标及展平步长随用随算。`Construct()` 首先校验完整性、体素编号范围及 World 包含关系。初始化后重新配置需启动新进程。
+
+动作对象可能先于 macro 创建。RunAction 在构造时绑定三个空 vector，在每个 Run 打开文件后写入一行 metadata。EventAction 在每个事例开始时通过 `assign` 设置正确长度并清零，绑定的 vector 对象地址保持不变。下文数字对应 v01。
+
 ## 几何与单元身份
 
 接着对照 [`DetectorConfig.hh`](../include/DetectorConfig.hh) 和 [`DetectorConstruction.cc`](../src/DetectorConstruction.cc) 中的 `Construct()`。`G4Box` 是 Solid，只描述形状，其三个尺寸参数是半长。`G4LogicalVolume` 把 Solid 与材料关联起来，并承载可视化属性。`G4PVPlacement` 将 Logical Volume 放在母体中，指定坐标和 copy number。由于同层单元的形状、材料和显示属性都相同，一层只需定义一个 Solid 和一个 Logical Volume，再创建 100 个 placement。

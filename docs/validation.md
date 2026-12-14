@@ -1,3 +1,31 @@
+# Phase 2.1 运行时配置验证
+
+本次使用 Geant4 11.4.2、LCG 110a 和 GCC 13，在 `cf2677d` 基础上带未提交改动构建。执行 `cmake -S . -B build` 和 `cmake --build build -j 4`。以下结果来自本地运行，输出目录由 Git 忽略。旧 Phase 2 使用空气 World，其结果单独保留。
+
+## 几何、读出与错误输入
+
+- `./build/calo_demo macros/check_small.mac` 使用 4 × 3 单元、2 个周期。Geant4 打印 160 × 90 × 85 mm，灵敏层中心 75.5、82.5 mm，CSV 首体素编号 0、12。10 个电子事例的 SPD、PS、ECAL 数组分别有 12、12、24 项。入射点 (60, 30) mm 的 SPD 峰均为 cell 3。再次运行时保留原文件并生成 check_1.root。使用 `analysis/inspect_hits.py` 回读和绘图成功。
+- 在 output/phase21/tests 下用同一 build/calo_demo 执行 check_geometry.mac。v01 尺寸为 404 × 404 × 467 mm。大小两种几何均完成 placed overlap 检查。
+- 执行 check_event_reset.mac 前创建 output/phase2/reset_seed。三个 Run 分别写入 2、1、1 个事例，metadata 各一行。回放事例的五个 RAW 分支逐项一致，偏出探测器的事例五项均为零。
+- 负 nx、初始化后修改 nx、未知 World 材料及 World 长度仅 10 cm 的四个错误宏均返回 1。见 [测试目录](../output/phase21/tests/)。
+- 预运行发现，宏传递带多位小数的动能会发生舍入。50 GeV 电子读回 50000.01099891 MeV。改用 /beam/totalEnergy 和 Geant4 粒子静质量后，[预运行](../output/phase21/pilot/) 的 1 GeV γ、50 GeV 电子、50 GeV π⁺、10 GeV π⁰ 各 5 个事例均读回目标总能量。前三组极角在 0.01 rad 内。π⁰ 垂直入射，双光子专用宏将两个衰变道的分支比分别设为 1、0，5 个事例的直接子粒子均为 [22, 22]。此项验证不涉及重建效率。
+
+## C8H8 密度扫描
+
+[复现命令](configuration.md) · [最终清单](../output/phase21/density/manifest.csv) · [结果 CSV](../output/phase21/density/density_scan.csv) · [诊断图](../output/phase21/density/density_scan.png)
+
+5 GeV 总能量电子沿 +z 穿过 cell 55 中心。每点 200 个独立事例。三个灵敏组件共同改变密度。最终结果取自 density 目录，早期用动能换算的 scan 目录不参与统计。Geant4 对带单位命令的转换会带来约 10⁻⁶ g/cm³ 以内的微小舍入，分析使用 metadata 中的实际密度。ROOT 回读检查了事例数、真值、数组形状、有限性、非负性和种子。
+
+| 名义密度 (g/cm³) | ECAL 厚度 (X₀) | ECAL 灵敏层平均沉积 ± 标准误 (MeV) | 灵敏层沉积占比 |
+|---:|---:|---:|---:|
+| 0.850 | 24.0312 | 684.0 ± 2.8 | 14.93% |
+| 0.900 | 24.0614 | 710.1 ± 3.0 | 15.53% |
+| 0.965 | 24.1006 | 743.2 ± 3.1 | 16.30% |
+| 1.000 | 24.1217 | 762.9 ± 3.0 | 16.70% |
+| 1.100 | 24.1819 | 817.1 ± 3.4 | 17.91% |
+
+按 [课件第 3 页](../REF/数据分析大作业2026.pdf)，15 mm 转换层与 66 周期 ECAL 分开计算。Geant4 给出铅的 X₀ 为 5.61253 mm，因此转换层为 2.67259 X₀。ECAL 中 132 mm 铅贡献 23.51879 X₀。固定化学组成和厚度，密度 ρ 以 g/cm³ 计，ECAL 总厚度约为 (23.51879 + 0.60286 ρ) X₀。将 24.1 当作精确数时得到 0.96408 g/cm³。若按 24.05 至 24.15 X₀ 的舍入区间，则密度约为 0.881 至 1.047 g/cm³。该范围仅反映取整假设。电子扫描展示响应对材料参数的敏感度，缺少独立测量时无法据此唯一确定材料密度。
+
 # Phase 2 验证报告
 
 测试使用本机 Geant4 11.4.2 和 CERN LCG 110a 环境。编译命令与软件依赖见 [README](../README.md)。Phase 1 的历史结果和环境细节保留在本文后半部分。

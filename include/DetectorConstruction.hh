@@ -1,6 +1,7 @@
 #ifndef CALO_DETECTOR_CONSTRUCTION_HH
 #define CALO_DETECTOR_CONSTRUCTION_HH
 
+#include "DetectorMessenger.hh"
 #include "G4VUserDetectorConstruction.hh"
 
 class G4LogicalVolume;
@@ -16,6 +17,7 @@ public:
   const G4LogicalVolume* Absorber() const { return absorber_; }
 
 private:
+  DetectorMessenger messenger_;
   G4LogicalVolume* spd_ = nullptr;
   G4LogicalVolume* ps_ = nullptr;
   G4LogicalVolume* ecalActive_ = nullptr;

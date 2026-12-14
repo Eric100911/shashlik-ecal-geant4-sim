@@ -1,0 +1,2 @@
+/control/execute config/beam/perpendicular.mac
+/beam/maxTheta 0.01 rad

@@ -40,7 +40,7 @@ int main(int argc, char** argv)
   vis->Initialize();
 
   auto* uiManager = G4UImanager::GetUIpointer();
-  uiManager->SetMacroSearchPath(CALO_MACRO_DIR);
+  uiManager->SetMacroSearchPath(".:" CALO_SOURCE_DIR ":" CALO_SOURCE_DIR "/macros");
   uiManager->ParseMacroSearchPath();
   const G4String macro = ui ? "vis.mac" : argv[1];
   try {

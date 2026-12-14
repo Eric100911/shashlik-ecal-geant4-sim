@@ -1,6 +1,5 @@
 #include "EventAction.hh"
 
-#include <algorithm>
 #include <stdexcept>
 
 #include "DetectorConfig.hh"
@@ -11,16 +10,12 @@
 #include "G4RunManager.hh"
 #include "RunAction.hh"
 
-EventAction::EventAction()
-    : spdMeV_(DetectorConfig::cellCount), psMeV_(DetectorConfig::cellCount),
-      ecalMeV_(DetectorConfig::voxelCount)
-{}
-
 void EventAction::BeginOfEventAction(const G4Event*)
 {
-  std::fill(spdMeV_.begin(), spdMeV_.end(), 0.);
-  std::fill(psMeV_.begin(), psMeV_.end(), 0.);
-  std::fill(ecalMeV_.begin(), ecalMeV_.end(), 0.);
+  // The bound vector objects survive resizing after the pre-init macro.
+  spdMeV_.assign(DetectorConfig::CellCount(), 0.);
+  psMeV_.assign(DetectorConfig::CellCount(), 0.);
+  ecalMeV_.assign(DetectorConfig::VoxelCount(), 0.);
   decayPdgId_.clear();
   decayEnergy_.clear();
   decayPx_.clear();

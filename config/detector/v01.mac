@@ -1,0 +1,21 @@
+# Full dimensions. Override individual commands before /run/initialize.
+/calo/version v01
+/calo/world/material G4_Galactic
+/calo/world/sizeX 2 m
+/calo/world/sizeY 2 m
+/calo/world/sizeZ 12 m
+
+/calo/geometry/nx 10
+/calo/geometry/ny 10
+/calo/geometry/cellSizeX 40.4 mm
+/calo/geometry/cellSizeY 40.4 mm
+/calo/geometry/spdThickness 15 mm
+/calo/geometry/gapThickness 13 mm
+/calo/geometry/converterThickness 15 mm
+/calo/geometry/psThickness 15 mm
+
+/calo/ecal/layerCount 66
+/calo/ecal/absorberThickness 2 mm
+/calo/ecal/activeThickness 4 mm
+# Density inferred from the 24.1 X0 ECAL thickness, shared by SPD, PS and ECAL.
+/calo/material/c8h8Density 0.964 g/cm3

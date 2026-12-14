@@ -1,0 +1,10 @@
+/control/execute config/detector/small.mac
+/run/initialize
+/geometry/test/run placed
+/production/seeds 20261214 901
+/control/execute config/beam/perpendicular.mac
+/gun/position 60 30 -5000 mm
+/gun/particle e-
+/gun/energy 1 GeV
+/analysis/setFileName output/phase21/small/check.root
+/run/beamOn 10

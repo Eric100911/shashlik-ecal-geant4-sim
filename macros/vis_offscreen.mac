@@ -1,7 +1,9 @@
 # Native ToolsSG rendering on a machine without a graphical display.
 /control/verbose 1
+/control/execute config/detector/v01.mac
 /run/initialize
-/random/setSeeds 20261112 105
+/control/execute config/beam/cell55.mac
+/production/seeds 20261112 105
 /vis/open TSG_OFFSCREEN 1200x900
 /control/execute vis_scene.mac
 /vis/tsg/offscreen/set/file output/phase2/geometry_3d.png

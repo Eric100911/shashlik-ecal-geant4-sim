@@ -1,4 +1,4 @@
-# Geant4 采样量能器 · Phase 2
+# Geant4 采样量能器 · Phase 2.1
 
 串行模拟 SPD、铅转换层、PS 和 66 个 ECAL 采样周期。每个事例写入初级粒子四动量和顶点、初级 π⁰ 的直接衰变产物以及逐单元原始能量沉积。簇射投影在 Python 中计算。后续的 seeding、刻度和双光子重建可直接读取同一份数据。
 
@@ -15,7 +15,7 @@
 | PS | `C8H8_Demo` | 56–71 |
 | ECAL，66 个周期 | 每周期 2 mm `G4_Pb` + 4 mm `C8H8_Demo` | 71–467 |
 
-`C8H8_Demo` 使用自然同位素组成的碳和氢，原子数比为 8∶8。**1.0 g/cm³ 是暂定密度**。几何与默认束流参数在 [DetectorConfig.hh](include/DetectorConfig.hh) 集中管理。World 为空气，全长 2 m × 2 m × 12 m。物理列表为 `FTFP_BERT`，使用默认 Production Cuts。
+`C8H8_Demo` 使用自然同位素组成的碳和氢，原子数比为 8∶8。**按课件 24.1 X₀ 反推的主配置密度为 0.964 g/cm³**。几何参数见 [v01.mac](config/detector/v01.mac)，束流设置见 [config/beam](config/beam)。World 使用 `G4_Galactic` 真空，全长 2 m × 2 m × 12 m。物理列表为 `FTFP_BERT`，使用默认 Production Cuts。
 
 ## 编译与 batch
 
@@ -39,7 +39,34 @@ cmake --build build -j 4
 
 首次运行得到 `output/phase2/electron_run0.root` 和 `gamma_run0.root`，重跑时追加数字后缀。请将两个几何 CSV 与 ROOT 放在一起。几何改变时使用独立的输出目录，程序会拒绝覆盖内容不匹配的映射。
 
+## 切换构型
+
+从项目根目录执行。运行宏先加载探测器参数，在 `/run/initialize` 前覆盖个别值，初始化后设置粒子源。只修改 macro 时直接启动新进程即可。自定义旧宏需要在初始化前补上第一行。
+
+```text
+/control/execute config/detector/v01.mac
+/calo/material/c8h8Density 0.964 g/cm3
+/run/initialize
+/production/seeds 31125 41025
+/control/execute config/beam/cell55.mac
+/gun/particle e-
+/beam/totalEnergy 5 GeV
+/analysis/setFileName output/example/electron.root
+/run/beamOn 10
+```
+
+`/gun/energy` 指定动能。`/beam/totalEnergy` 按当前粒子静质量换算动能，必须先选粒子。完整的 `.root` 文件名在首个 Run 原样使用，若已存在则增加数字后缀。旧式无扩展名前缀仍附加 `_runN`。新构型应使用新的输出目录。
+
+```bash
+./build/calo_demo macros/check_small.mac
+python3 analysis/inspect_hits.py output/phase21/small/check.root --expect-events 10
+```
+
+[配置说明、密度扫描与样本命名](docs/configuration.md) · [验证记录](docs/validation.md)
+
 ## ROOT 数据
+
+每个新文件含一行 `metadata`，记录配置版本、日期标签、CMake 配置时的 Git 修订、Geant4 版本、物理列表、World 材料与尺寸、几何参数、实际密度、辐射长度和生产种子。用 `/production/date YYYYMMDD` 设日期，未指定时记为 `unspecified`。用 `/production/seeds` 在每个 Run 前设置种子，未通过此命令设置时两列为 0。
 
 `events` 表每事例一行。能量单位 MeV，动量 MeV/c，位置 mm。入射动能由 `/gun/energy` 指定。
 
@@ -101,11 +128,13 @@ python3 analysis/inspect_hits.py output/phase2/electron_run0.root \
 .
 ├── CMakeLists.txt, main.cc
 ├── include/, src/          Geant4 应用
+├── config/                 探测器与粒子源 macro
+├── production/             扫描与生产清单生成
 ├── macros/                 batch 与可视化
 ├── analysis/               ROOT 检查与绘图
 ├── docs/                   架构、决策与验证报告
 ├── REF/                    原有课程资料
-└── output/phase2/          ROOT、映射、诊断图及验证日志
+└── output/                 ROOT、映射、诊断图及验证日志
 ```
 
 ## 参考资料
