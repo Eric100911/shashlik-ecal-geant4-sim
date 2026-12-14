@@ -97,7 +97,7 @@ done
 
 ```bash
 env -u DISPLAY "./$CALO_BUILD/calo_demo" macros/run_electron.mac
-ls -lh output/phase1/electron_run*.root output/phase1/cell_geometry.csv
+ls -lh output/phase2/electron_run*.root output/phase2/cell_geometry.csv
 ```
 
 该 macro 运行 100 个电子事例；已有 ROOT 文件不会被覆盖，后续运行会增加数字后缀。`cell_geometry.csv` 如果已存在且与当前几何不一致，程序会报错并要求更换输出目录。也可运行 `macros/run_gamma.mac`、`run_pion.mac` 或 `run_boundary.mac`。
@@ -106,9 +106,9 @@ ls -lh output/phase1/electron_run*.root output/phase1/cell_geometry.csv
 
 ```bash
 python3 -c 'import numpy, matplotlib, uproot, awkward; print("analysis dependencies OK")'
-python3 analysis/inspect_hits.py output/phase1/electron_run0.root \
+python3 analysis/inspect_hits.py output/phase2/electron_run0.root \
   --expect-events 100 --expect-pdgid 11 --expect-energy 1000 \
-  --expect-position 100 100 -5000 --expect-direction 0 0 1
+  --expect-position 20.2 -20.2 -5000 --expect-direction 0 0 1
 ```
 
 ## 可视化
@@ -133,15 +133,15 @@ G4VIS_DEFAULT_DRIVER=TSG_X11_ZB "./$CALO_BUILD/calo_demo"
 若列表包含 `TSG_OFFSCREEN`，可在无显示环境下生成 PNG：
 
 ```bash
-mkdir -p output/phase1
+mkdir -p output/phase2
 env -u DISPLAY "./$CALO_BUILD/calo_demo" macros/vis_offscreen.mac
-ls -lh output/phase1/geometry_*.png output/phase1/transport_*.png
+ls -lh output/phase2/geometry_*.png output/phase2/transport_*.png
 ```
 
 宏使用固定 PNG 文件名，重复运行可能覆盖已有图片。该宏还运行两个事例并生成 ROOT 输出。nd-29 的 LCG 安装已实际生成图像；其他安装需要验证。
 
 ## 当前环境验证与参考
 
-当前 nd-29 实测通过 gcc13 LCG view、指定该 view 的 `Geant4_DIR`，在独立 `/tmp/calo-portability-build` 完成 CMake 配置和构建；在无 DISPLAY 环境运行 `run_electron.mac` 退出码为 0，生成 ROOT 文件，分析脚本验证了其中 100 个事例和 6×6 单元。它验证了命令流程，但不等同于验证另一套自定义安装或不使用 LCG 的机器。完整的远程显示诊断见 [visualization-troubleshooting.md](visualization-troubleshooting.md)。
+Phase 1 在 nd-29 实测通过 gcc13 LCG view、指定该 view 的 `Geant4_DIR`，在独立 `/tmp/calo-portability-build` 完成 CMake 配置和构建；在无 DISPLAY 环境运行 `run_electron.mac` 退出码为 0，生成 ROOT 文件，分析脚本验证了其中 100 个事例和 6×6 单元。它验证了命令流程，但不等同于验证另一套自定义安装或不使用 LCG 的机器。完整的远程显示诊断见 [visualization-troubleshooting.md](visualization-troubleshooting.md)。
 
 Geant4 官方文档：[安装指南](https://geant4.web.cern.ch/documentation/dev/ig_html/InstallationGuide/)、[安装后环境与数据](https://geant4.web.cern.ch/documentation/dev/ig_html/InstallationGuide/postinstall.html)。

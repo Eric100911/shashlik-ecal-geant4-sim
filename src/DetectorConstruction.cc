@@ -10,115 +10,91 @@
 #include "G4VisAttributes.hh"
 #include "G4ios.hh"
 
-/*******************************************************************************
-* Name of Function
-  * DetectorConstruction::Construct
+namespace {
 
-* Funtion Description
-  * Constructs the detector geometry and returns the world volume.
-    * Defines the materials and dimensions of the detector components;
-    * Places detector components in the world volume;
-    * Sets visualization attributes for the components.
+// Box dimensions here are full lengths. Only G4Box takes half lengths.
+G4LogicalVolume* MakeBox(const G4String& name, G4Material* material,
+                         G4double x, G4double y, G4double z)
+{
+  auto* box = new G4Box(name, x / 2., y / 2., z / 2.);
+  return new G4LogicalVolume(box, material, name);
+}
 
-* Args
-  * None
+void PlaceAtZ(G4LogicalVolume* volume, G4LogicalVolume* mother, G4double z, G4int copy = 0)
+{
+  new G4PVPlacement(nullptr, {0., 0., z}, volume, volume->GetName(), mother, false, copy, true);
+}
 
-* Returns
-  * G4VPhysicalVolume* - pointer to the world volume
+G4LogicalVolume* PlaceCells(const G4String& name, G4Material* material,
+                            G4LogicalVolume* mother, G4double z, G4double thickness,
+                            const G4Colour& colour)
+{
+  auto* cell = MakeBox(name, material, DetectorConfig::cellSizeX, DetectorConfig::cellSizeY,
+                       thickness);
+  cell->SetVisAttributes(G4VisAttributes(colour));
+  for (G4int iy = 0; iy < DetectorConfig::ny; ++iy) {
+    for (G4int ix = 0; ix < DetectorConfig::nx; ++ix) {
+      const G4ThreeVector center(DetectorConfig::CellCenterX(ix), DetectorConfig::CellCenterY(iy), z);
+      new G4PVPlacement(nullptr, center, cell, name, mother, false,
+                        DetectorConfig::CellId(ix, iy), true);
+    }
+  }
+  return cell;
+}
 
-* Remarks
-  * Namespace DetectorConfig provides predefined configuration constants.
-
-* Update Log
-  * 20261212 - Demo by Codex. Reviewed by Chi Wang (chi-wang22).
-*******************************************************************************/
+}  // namespace
 
 G4VPhysicalVolume* DetectorConstruction::Construct()
 {
-  using namespace DetectorConfig;
-
-  // Importing NIST manager to access predefined materials, air and lead in this case.
   auto* nist = G4NistManager::Instance();
   auto* air = nist->FindOrBuildMaterial("G4_AIR");
   auto* lead = nist->FindOrBuildMaterial("G4_Pb");
+  auto* vacuum = nist->FindOrBuildMaterial("G4_Galactic");
 
-  // C8H8 Demo is a custom material defined according to the task requirements.
   // TODO: Check actual density of C8H8_Demo, currently using a provisional value.
   auto* c8h8 = G4Material::GetMaterial("C8H8_Demo", false);
   if (!c8h8) {
-    c8h8 = new G4Material("C8H8_Demo", c8h8Density, 2);
+    c8h8 = new G4Material("C8H8_Demo", DetectorConfig::c8h8Density, 2);
     c8h8->AddElement(nist->FindOrBuildElement("C"), 8);
     c8h8->AddElement(nist->FindOrBuildElement("H"), 8);
   }
 
-  // Defining the world volume as a box, as per geant4 convention, and our definition.
-  auto* worldBox = new G4Box("World", worldSizeX / 2, worldSizeY / 2, worldSizeZ / 2);
-  auto* world = new G4LogicalVolume(worldBox, air, "World");
-  // Setting the world volume to be invisible in visualization.
+  auto* world = MakeBox("World", air, DetectorConfig::worldSizeX,
+                        DetectorConfig::worldSizeY, DetectorConfig::worldSizeZ);
   world->SetVisAttributes(G4VisAttributes::GetInvisible());
-  // Placing the world volume at the origin of the coordinate system.
   auto* worldPlacement = new G4PVPlacement(nullptr, {}, world, "World", nullptr, false, 0, true);
 
-  G4cout << "C8H8_Demo density = " << c8h8->GetDensity() / (g / cm3)
-         << " g/cm3 (provisional Demo assumption)" << G4endl;
-  G4cout << "World: " << worldSizeX / mm << " x " << worldSizeY / mm << " x "
-         << worldSizeZ / mm << " mm, material " << air->GetName() << G4endl;
+  const auto width = DetectorConfig::detectorSizeX;
+  const auto height = DetectorConfig::detectorSizeY;
+  spd_ = PlaceCells("SPD", c8h8, world, DetectorConfig::spdThickness / 2.,
+                    DetectorConfig::spdThickness, {0.22, 0.48, 0.91});
+  auto* gap = MakeBox("VacuumGap", vacuum, width, height, DetectorConfig::vacuumGapThickness);
+  gap->SetVisAttributes(G4VisAttributes::GetInvisible());
+  PlaceAtZ(gap, world, DetectorConfig::converterFrontZ - DetectorConfig::vacuumGapThickness / 2.);
+  converter_ = MakeBox("LeadConverter", lead, width, height, DetectorConfig::converterThickness);
+  converter_->SetVisAttributes(G4VisAttributes(G4Colour(0.42, 0.44, 0.50)));
+  PlaceAtZ(converter_, world, DetectorConfig::converterFrontZ + DetectorConfig::converterThickness / 2.);
+  PlaceAtZ(gap, world, DetectorConfig::psFrontZ - DetectorConfig::vacuumGapThickness / 2., 1);
+  ps_ = PlaceCells("PS", c8h8, world, DetectorConfig::psFrontZ + DetectorConfig::psThickness / 2.,
+                   DetectorConfig::psThickness, {0.97, 0.66, 0.21});
 
-  // TODO: Reduce number of lambda functions and simplify the code structure for better readability.
-  G4double zFront = 0.;
-  const auto describeLayer = [&zFront](const G4String& name, const G4Material* material,
-                                     G4double thickness, G4int placements) {
-    G4cout << name << ": " << material->GetName() << ", z = " << zFront / mm
-           << " to " << (zFront + thickness) / mm << " mm"
-           << ", thickness " << thickness / mm << " mm, placements " << placements << G4endl;
-  };
-  const auto placeLayer = [&](const G4String& name, G4Material* material, G4double thickness,
-                              G4bool segmented, const G4Colour& colour) {
-    const auto width = segmented ? cellSizeX : detectorSizeX;
-    const auto height = segmented ? cellSizeY : detectorSizeY;
-    auto* solid = new G4Box(name, width / 2, height / 2, thickness / 2);
-    auto* logical = new G4LogicalVolume(solid, material, name);
-    logical->SetVisAttributes(G4VisAttributes(colour));
-    const auto zCenter = zFront + thickness / 2;
+  // Fill one period in local coordinates, then place its complete daughter tree repeatedly.
+  auto* period = MakeBox("EcalPeriod", air, width, height, DetectorConfig::periodThickness);
+  period->SetVisAttributes(G4VisAttributes::GetInvisible());
+  absorber_ = MakeBox("EcalAbsorber", lead, width, height, DetectorConfig::absorberThickness);
+  absorber_->SetVisAttributes(G4VisAttributes(G4Colour(0.67, 0.69, 0.73)));
+  PlaceAtZ(absorber_, period, -DetectorConfig::ecalActiveThickness / 2.);
+  ecalActive_ = PlaceCells("EcalActive", c8h8, period, DetectorConfig::absorberThickness / 2.,
+                           DetectorConfig::ecalActiveThickness, {0.23, 0.66, 0.39});
+  for (G4int layer = 0; layer < DetectorConfig::layerCount; ++layer) {
+    PlaceAtZ(period, world, DetectorConfig::PeriodCenterZ(layer), layer);
+  }
 
-    if (segmented) {
-      for (G4int iy = 0; iy < ny; ++iy) {
-        for (G4int ix = 0; ix < nx; ++ix) {
-          new G4PVPlacement(nullptr, {CellCenterX(ix), CellCenterY(iy), zCenter}, logical,
-                            name, world, false, CellId(ix, iy), true);
-        }
-      }
-    } else {
-      new G4PVPlacement(nullptr, {0., 0., zCenter}, logical, name, world, false, 0, true);
-    }
-
-    describeLayer(name, material, thickness, segmented ? cellCount : 1);
-    zFront += thickness;
-    return logical;
-  };
-
-  // Placing each detector layer in the world volume.
-
-  // SPD layer, segmented into cells, placed at the front of the detector; then air gap.
-  spd_ = placeLayer("SPD", c8h8, spdThickness, true, {0.22, 0.48, 0.91});
-  describeLayer("AirGap1", air, airGap1Thickness, 0);
-  zFront += airGap1Thickness;
-
-  // Lead converter layer, not segmented, placed at the front of the detector; then air gap.
-  converter_ = placeLayer("LeadConverter", lead, converterThickness, false, {0.42, 0.44, 0.50});
-  describeLayer("AirGap2", air, airGap2Thickness, 0);
-  zFront += airGap2Thickness;
-
-  // Pre-shower layer, segmented into cells; then absorber and active layers.
-  // TODO: Modify to allow placing more absorber and active layers, as per the real detector design.
-  ps_ = placeLayer("PS", c8h8, psThickness, true, {0.97, 0.66, 0.21});
-  absorber_ = placeLayer("EcalAbsorber", lead, absorberThickness, false, {0.67, 0.69, 0.73});
-  ecalActive_ = placeLayer("EcalActive", c8h8, ecalActiveThickness, true, {0.23, 0.66, 0.39});
-
-  // Printing the overall detector dimensions and cell configuration for verification.
-  G4cout << "Detector: " << detectorSizeX / mm << " x " << detectorSizeY / mm
-         << " x " << zFront / mm << " mm, " << nx << " x " << ny << " cells per active layer"
-         << G4endl;
-
+  G4cout << "C8H8_Demo density = " << c8h8->GetDensity() / (CLHEP::g / CLHEP::cm3)
+         << " g/cm3 (provisional assumption)" << G4endl;
+  G4cout << "Detector: " << width / CLHEP::mm << " x " << height / CLHEP::mm << " x "
+         << DetectorConfig::detectorBackZ / CLHEP::mm << " mm, " << DetectorConfig::nx << " x "
+         << DetectorConfig::ny << " cells per plane, " << DetectorConfig::layerCount
+         << " ECAL periods, gaps: " << vacuum->GetName() << G4endl;
   return worldPlacement;
 }

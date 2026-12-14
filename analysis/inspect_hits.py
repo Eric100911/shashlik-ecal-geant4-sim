@@ -5,6 +5,7 @@ import argparse
 import csv
 from pathlib import Path
 
+import awkward as ak
 import matplotlib
 import numpy as np
 import uproot
@@ -55,11 +56,69 @@ def read_geometry(path):
     def cell_edges(centers):
         pitch = centers[1] - centers[0]
         expected = (np.arange(centers.size) - (centers.size - 1) / 2) * pitch
-        if not np.isfinite(pitch) or pitch <= 0 or not np.allclose(centers, expected):
+        if not np.isfinite(pitch) or pitch == 0 or not np.allclose(centers, expected):
             raise ValueError("Cell centers must be evenly spaced about zero in index order")
         return centers[0] + (np.arange(centers.size + 1) - 0.5) * pitch
 
     return x_centers, y_centers, cell_edges(x_centers), cell_edges(y_centers)
+
+
+def read_phase2(tree, n_cells, layer_path):
+    """Read GEN and RAW, and supply the 2D projections used by the original plots."""
+    with layer_path.open(newline="") as source:
+        layers = list(csv.DictReader(source))
+    for index, row in enumerate(layers):
+        if int(row["layer"]) != index or int(row["first_voxel_id"]) != index * n_cells:
+            raise ValueError("Invalid ECAL layer order or voxel stride")
+    z = np.array([float(row["active_z_mm"]) for row in layers])
+    if not len(z) or not np.isfinite(z).all() or np.any(np.diff(z) <= 0):
+        raise ValueError("Expected increasing ECAL active-layer z coordinates")
+
+    raw = tree.arrays(library="ak")
+    for field in raw.fields:
+        if not ak.all(np.isfinite(raw[field])):
+            raise ValueError(f"Non-finite values in {field}")
+        if field.startswith("RAW_") and ak.any(raw[field] < 0):
+            raise ValueError(f"Negative deposit in {field}")
+    daughter_count = ak.num(raw.GEN_decay_pdgid)
+    for component in ("E", "px", "py", "pz"):
+        if ak.any(ak.num(raw[f"GEN_decay_{component}"]) != daughter_count):
+            raise ValueError("Misaligned GEN decay vectors")
+    if ak.any((raw.GEN_pdgid != 111) & (daughter_count != 0)):
+        raise ValueError("Unexpected primary pi0 decay entries")
+    if ak.any(raw.GEN_E < raw.GEN_kinetic_E):
+        raise ValueError("Total energy below kinetic energy")
+
+    events = {
+        "run_id": ak.to_numpy(raw.run_id),
+        "event_id": ak.to_numpy(raw.event_id),
+        "gen_pdgid": ak.to_numpy(raw.GEN_pdgid),
+        "gen_kinetic_energy_MeV": ak.to_numpy(raw.GEN_kinetic_E),
+        "converter_edep_MeV": ak.to_numpy(raw.RAW_Converter_Energy),
+        "absorber_edep_MeV": ak.to_numpy(raw.RAW_Absorber_Energy),
+        "active_z_mm": z,
+    }
+    momentum = np.column_stack([ak.to_numpy(raw[f"GEN_p{axis}"]) for axis in "xyz"])
+    magnitude = np.linalg.norm(momentum, axis=1)
+    if np.any(magnitude == 0):
+        raise ValueError("Cannot infer the beam direction for a primary at rest")
+    for index, axis in enumerate("xyz"):
+        events[f"gen_{axis}_mm"] = ak.to_numpy(raw[f"GEN_{axis}_init"])
+        events[f"gen_dir_{axis}"] = momentum[:, index] / magnitude
+
+    for layer in ACTIVE_LAYERS:
+        values = raw[f"RAW_{layer.upper()}_Energy"]
+        width = n_cells * len(z) if layer == "ecal" else n_cells
+        if ak.any(ak.num(values) != width):
+            raise ValueError(f"Expected {width} deposits per event in {layer}")
+        if layer == "ecal":
+            # The flat index is layer * n_cells + iy * nx + ix.
+            planes = ak.unflatten(values, n_cells, axis=1)
+            events["ecal_layers_MeV"] = ak.to_numpy(ak.sum(planes, axis=2))
+            values = ak.sum(planes, axis=1)
+        events[f"{layer}_edep_MeV"] = ak.to_numpy(values)
+        events[f"{layer}_total_MeV"] = ak.to_numpy(ak.sum(values, axis=1))
+    return events
 
 
 def read_events(path, n_cells):
@@ -67,12 +126,15 @@ def read_events(path, n_cells):
     required = [*ID_COLUMNS, *TRUTH_COLUMNS, *DEPOSIT_COLUMNS, *cell_columns]
     with path.open("rb") as source, uproot.open(source, use_threads=False) as root:
         tree = root["events"]
-        missing = set(required) - set(tree.keys())
-        if missing:
-            raise ValueError(f"Missing ROOT branches {', '.join(sorted(missing))}")
         if tree.num_entries == 0:
             raise ValueError("The events tree has no rows")
-        events = tree.arrays(required, library="np", how=dict)
+        if "RAW_ECAL_Energy" in tree:
+            events = read_phase2(tree, n_cells, Path(path).with_name("layer_geometry.csv"))
+        else:
+            missing = set(required) - set(tree.keys())
+            if missing:
+                raise ValueError(f"Missing ROOT branches {', '.join(sorted(missing))}")
+            events = tree.arrays(required, library="np", how=dict)
 
     n_events = len(events["event_id"])
     for name in ID_COLUMNS:
@@ -98,10 +160,12 @@ def read_events(path, n_cells):
     for name in (*DEPOSIT_COLUMNS, *cell_columns, "gen_kinetic_energy_MeV"):
         if np.any(events[name] < 0):
             raise ValueError(f"{name} contains a negative energy")
-    for layer in ACTIVE_LAYERS:
-        sums = events[f"{layer}_edep_MeV"].sum(axis=1)
-        if not np.allclose(sums, events[f"{layer}_total_MeV"], rtol=1e-12, atol=1e-12):
-            raise ValueError(f"{layer}: sum over cells differs from the recorded total")
+    if "ecal_layers_MeV" not in events:
+        # Phase 1 also stored independent scalar branches for these sums.
+        for layer in ACTIVE_LAYERS:
+            sums = events[f"{layer}_edep_MeV"].sum(axis=1)
+            if not np.allclose(sums, events[f"{layer}_total_MeV"], rtol=1e-12, atol=1e-12):
+                raise ValueError(f"{layer}: sum over cells differs from the recorded total")
 
     run_ids = events["run_id"]
     if np.any(run_ids < 0):
@@ -160,7 +224,8 @@ def plot_cell_maps(maps, geometry, title, energy_label, path):
         )
         axis.set(
             title=label, xlabel="x [mm]", ylabel="y [mm]", aspect="equal",
-            xticks=x_centers, yticks=y_centers,
+            xticks=x_centers[::2] if len(x_centers) > 6 else x_centers,
+            yticks=y_centers[::2] if len(y_centers) > 6 else y_centers,
         )
         figure.colorbar(image, ax=axis, label=energy_label)
     figure.savefig(path, dpi=160)

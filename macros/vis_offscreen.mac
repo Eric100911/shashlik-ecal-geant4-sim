@@ -4,31 +4,31 @@
 /random/setSeeds 20261112 105
 /vis/open TSG_OFFSCREEN 1200x900
 /control/execute vis_scene.mac
-/vis/tsg/offscreen/set/file output/phase1/geometry_3d.png
+/vis/tsg/offscreen/set/file output/phase2/geometry_3d.png
 /vis/viewer/rebuild
 
 /vis/viewer/set/viewpointVector 1 0 0
 /vis/viewer/set/upVector 0 0 1
-/vis/tsg/offscreen/set/file output/phase1/geometry_longitudinal.png
+/vis/tsg/offscreen/set/file output/phase2/geometry_longitudinal.png
 /vis/viewer/rebuild
 
 /vis/viewer/set/viewpointVector 0 0 -1
 /vis/viewer/set/upVector 0 1 0
 /vis/viewer/set/style wireframe
-/vis/tsg/offscreen/set/file output/phase1/geometry_transverse.png
+/vis/tsg/offscreen/set/file output/phase2/geometry_transverse.png
 /vis/viewer/rebuild
 
 /vis/viewer/set/viewpointVector 1 -2 -1
 /vis/viewer/set/style wireframe
-/vis/viewer/set/targetPoint 100 100 30 mm
-/vis/viewer/zoomTo 4.0
-/vis/tsg/offscreen/set/file output/phase1/transport_electron.png
-/analysis/setFileName output/phase1/visualization
+/vis/viewer/set/targetPoint 20.2 -20.2 150 mm
+/vis/viewer/zoomTo 1.4
+/vis/tsg/offscreen/set/file output/phase2/transport_electron.png
+/analysis/setFileName output/phase2/visualization
 /run/beamOn 1
 /vis/viewer/rebuild
 
 /gun/position 0 0 -5000 mm
-/vis/viewer/set/targetPoint 0 0 30 mm
-/vis/tsg/offscreen/set/file output/phase1/transport_boundary.png
+/vis/viewer/set/targetPoint 0 0 150 mm
+/vis/tsg/offscreen/set/file output/phase2/transport_boundary.png
 /run/beamOn 1
 /vis/viewer/rebuild

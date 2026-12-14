@@ -1,3 +1,42 @@
+# Phase 2 验证报告
+
+测试使用本机 Geant4 11.4.2 和 CERN LCG 110a 环境。编译命令与软件依赖见 [README](../README.md)。Phase 1 的历史结果和环境细节保留在本文后半部分。
+
+## 几何和寻址
+
+先设 `DetectorConfig::layerCount = 2` 编译运行，构造了 83 mm 厚的探测器。在相同横向位置 (60.6, 101) mm 的两片灵敏材料中央分别发射 100 keV 电子。z = 75 mm 的事例仅有体素 26 记录 0.1 MeV，z = 81 mm 的事例仅有体素 126 记录 0.1 MeV。两次均对应 cell 26，即 ix = 6、iy = 2。 [测试 macro](../output/phase2/validation/two_periods.mac)
+
+将层数恢复为 66 并重编译。逐个验证 0–6599 的体素编号与三维索引往返转换。对照 Geant4 ASCIITree 导出的 [几何树](../output/phase2/geometry_tree.txt)，核对了 SPD、PS 各 100 个单元，以及 66 个周期中的 66 块铅板和 6600 个灵敏体素。灵敏片中心为 75、81、…、465 mm，z 从探测器前表面计。两段真空中心为 21.5 和 49.5 mm。构造和递归 overlap 检查完成，日志中无几何异常。 [几何检查日志](../output/phase2/validation/geometry.log) · [纵向几何图](../output/phase2/geometry_longitudinal.png)
+
+## 生产和分析
+
+以下命令在项目根目录、加载 LCG 并编译后运行。检查两周期和正式几何时分别使用各自的输出目录。
+
+~~~bash
+mkdir -p output/phase2/reset_seed
+./build/calo_demo macros/check_geometry.mac
+./build/calo_demo macros/run_electron.mac
+./build/calo_demo macros/run_gamma.mac
+./build/calo_demo macros/check_event_reset.mac
+env -u DISPLAY ./build/calo_demo macros/vis_offscreen.mac
+python3 analysis/shower_profiles.py output/phase2/electron_run0.root output/phase2/gamma_run0.root
+~~~
+
+两组动能均为 1000 MeV，位置 (20.2, −20.2, −5000) mm，方向 (0, 0, 1)，锥角为 0。两个文件的 run_id 均为 0，event_id 为 0–99。逐事例检查了初级粒子 PDG ID、动能、总能量、方向、顶点和空衰变向量。所有 RAW 值有限且非负，SPD 和 PS 各 100 项，ECAL 6600 项。保存随机状态后，第二个事例的所有非编号列与独立回放完全一致。偏出阵列的事例仍写出一行，RAW 全零。旧版电子文件也通过了 100 × 36 数组读取检查。
+
+| 样本 | SPD 平均沉积 | PS 平均沉积 | ECAL 灵敏材料平均沉积 | 平均纵向曲线最大值位置 | 沉积加权平均 z | cell 55 占 ECAL 灵敏层沉积的比例 |
+|---|---:|---:|---:|---:|---:|---:|
+| 电子 | 3.05 MeV | 24.46 MeV | 133.00 MeV | 87 mm | 134.73 mm | 69.34% |
+| 光子 | 0.52 MeV | 19.60 MeV | 141.04 MeV | 99 mm | 141.57 mm | 74.12% |
+
+纵向曲线先对每个周期的 100 个 cell 求和，再对 100 个事例取平均。累计曲线按整个样本的 ECAL 灵敏材料总沉积归一化。加权平均 z 和横向比例同样按整个样本的沉积加权。表中的峰位是本批样本中平均沉积最大的采样层中心，受采样间距及统计涨落影响。铅转换层与 PS 位于 ECAL 前方，ECAL 纵向曲线只覆盖 66 片灵敏材料。 [纵向对比](../output/phase2/profiles/longitudinal.png) · [横向对比](../output/phase2/profiles/transverse.png)
+
+## π⁰ 直接衰变和束流检查
+
+额外运行了 [独立测试 macro](../output/phase2/validation/truth.mac)。3 个动能 10 GeV 的初级 π⁰ 事例均记录 2 个 PDG ID 为 22 的直接子粒子，子粒子的总能量与三动量分量之和分别与母粒子相符，最大绝对差小于 6 × 10⁻⁹ MeV 或 MeV/c。该检查只使用生成信息。在同一进程里改用 1 MeV 光子后衰变向量清空。100 个锥角测试事例的 θ 在 0.000408–0.009949 rad 内，将半角从 0.01 rad 设回 0 后，方向恢复为 +z。
+
+---
+
 # Phase 1 验证报告
 
 ## 环境

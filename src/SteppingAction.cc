@@ -3,6 +3,8 @@
 #include "DetectorConstruction.hh"
 #include "EventAction.hh"
 #include "G4Step.hh"
+#include "G4Track.hh"
+#include "G4VProcess.hh"
 #include "G4VPhysicalVolume.hh"
 
 SteppingAction::SteppingAction(const DetectorConstruction* detector, EventAction* eventAction)
@@ -11,6 +13,17 @@ SteppingAction::SteppingAction(const DetectorConstruction* detector, EventAction
 
 void SteppingAction::UserSteppingAction(const G4Step* step)
 {
+  // A primary pi0 can decay in flight with no energy deposited in this step.
+  const auto* track = step->GetTrack();
+  if (track->GetParentID() == 0 && track->GetDefinition()->GetPDGEncoding() == 111) {
+    for (const auto* daughter : *step->GetSecondaryInCurrentStep()) {
+      const auto* process = daughter->GetCreatorProcess();
+      if (process && process->GetProcessType() == fDecay) {
+        eventAction_->AddDecayProduct(*daughter);
+      }
+    }
+  }
+
   const auto energy = step->GetTotalEnergyDeposit();
   if (energy == 0.) {
     return;
@@ -25,7 +38,9 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
   } else if (logical == detector_->Ps()) {
     eventAction_->AddPs(touchable->GetCopyNumber(), energy);
   } else if (logical == detector_->EcalActive()) {
-    eventAction_->AddEcal(touchable->GetCopyNumber(), energy);
+    const auto cell = touchable->GetCopyNumber(0);
+    const auto layer = touchable->GetCopyNumber(1);
+    eventAction_->AddEcal(layer, cell, energy);
   } else if (logical == detector_->Converter()) {
     eventAction_->AddConverter(energy);
   } else if (logical == detector_->Absorber()) {

@@ -17,64 +17,81 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void WriteCellMapping(const fs::path& path)
+void WriteMapping(const fs::path& path, const std::string& csv)
 {
-  using namespace DetectorConfig;
-  std::ostringstream csv;
-  csv.imbue(std::locale::classic());
-  csv << std::setprecision(15) << "cell_id,ix,iy,x_center_mm,y_center_mm\n";
-  for (G4int iy = 0; iy < ny; ++iy) {
-    for (G4int ix = 0; ix < nx; ++ix) {
-      csv << CellId(ix, iy) << ',' << ix << ',' << iy << ','
-          << CellCenterX(ix) / mm << ',' << CellCenterY(iy) / mm << '\n';
-    }
-  }
-
   if (fs::exists(path)) {
     std::ifstream existing(path);
     std::ostringstream contents;
     contents << existing.rdbuf();
-    if (existing && contents.str() == csv.str()) {
+    if (existing && contents.str() == csv) {
       return;
     }
     throw std::runtime_error("Existing mapping differs from this geometry: " + path.string()
                              + ". Set /analysis/setFileName to a new output directory.");
   }
   std::ofstream output(path);
-  output << csv.str();
+  output << csv;
   output.close();
   if (!output) {
     throw std::runtime_error("Could not write cell mapping: " + path.string());
   }
 }
 
+void WriteGeometry(const fs::path& directory)
+{
+  std::ostringstream cells;
+  cells.imbue(std::locale::classic());
+  cells << std::setprecision(15) << "cell_id,ix,iy,x_center_mm,y_center_mm\n";
+  for (G4int id = 0; id < DetectorConfig::cellCount; ++id) {
+    const auto ix = DetectorConfig::CellX(id);
+    const auto iy = DetectorConfig::CellY(id);
+    cells << id << ',' << ix << ',' << iy << ','
+          << DetectorConfig::CellCenterX(ix) / CLHEP::mm << ','
+          << DetectorConfig::CellCenterY(iy) / CLHEP::mm << '\n';
+  }
+  WriteMapping(directory / "cell_geometry.csv", cells.str());
+
+  std::ostringstream layers;
+  layers.imbue(std::locale::classic());
+  layers << std::setprecision(15) << "layer,active_z_mm,first_voxel_id\n";
+  for (G4int layer = 0; layer < DetectorConfig::layerCount; ++layer) {
+    layers << layer << ',' << DetectorConfig::EcalActiveCenterZ(layer) / CLHEP::mm
+           << ',' << DetectorConfig::VoxelId(layer, 0) << '\n';
+  }
+  WriteMapping(directory / "layer_geometry.csv", layers.str());
+}
+
 }  // namespace
 
+// Question: "analysis->CreateNtupleIColumn/CreateNtupleDColumn"?
 RunAction::RunAction(EventAction& eventAction)
 {
   auto* analysis = G4AnalysisManager::Instance();
   analysis->SetDefaultFileType("root");
-  analysis->SetFileName("output/phase1/interactive");
+  analysis->SetFileName("output/phase2/interactive");
   analysis->SetVerboseLevel(1);
   analysis->CreateNtuple("events", "Primary truth and raw energy deposits");
   analysis->CreateNtupleIColumn("run_id");
   analysis->CreateNtupleIColumn("event_id");
-  analysis->CreateNtupleIColumn("gen_pdgid");
-  analysis->CreateNtupleDColumn("gen_kinetic_energy_MeV");
-  analysis->CreateNtupleDColumn("gen_x_mm");
-  analysis->CreateNtupleDColumn("gen_y_mm");
-  analysis->CreateNtupleDColumn("gen_z_mm");
-  analysis->CreateNtupleDColumn("gen_dir_x");
-  analysis->CreateNtupleDColumn("gen_dir_y");
-  analysis->CreateNtupleDColumn("gen_dir_z");
-  analysis->CreateNtupleDColumn("spd_edep_MeV", eventAction.spdMeV_);
-  analysis->CreateNtupleDColumn("ps_edep_MeV", eventAction.psMeV_);
-  analysis->CreateNtupleDColumn("ecal_edep_MeV", eventAction.ecalMeV_);
-  analysis->CreateNtupleDColumn("spd_total_MeV");
-  analysis->CreateNtupleDColumn("ps_total_MeV");
-  analysis->CreateNtupleDColumn("ecal_total_MeV");
-  analysis->CreateNtupleDColumn("converter_edep_MeV");
-  analysis->CreateNtupleDColumn("absorber_edep_MeV");
+  analysis->CreateNtupleIColumn("GEN_pdgid");
+  analysis->CreateNtupleDColumn("GEN_E");
+  analysis->CreateNtupleDColumn("GEN_kinetic_E");
+  analysis->CreateNtupleDColumn("GEN_px");
+  analysis->CreateNtupleDColumn("GEN_py");
+  analysis->CreateNtupleDColumn("GEN_pz");
+  analysis->CreateNtupleDColumn("GEN_x_init");
+  analysis->CreateNtupleDColumn("GEN_y_init");
+  analysis->CreateNtupleDColumn("GEN_z_init");
+  analysis->CreateNtupleDColumn("RAW_Converter_Energy");
+  analysis->CreateNtupleDColumn("RAW_Absorber_Energy");
+  analysis->CreateNtupleDColumn("RAW_SPD_Energy", eventAction.spdMeV_);
+  analysis->CreateNtupleDColumn("RAW_PS_Energy", eventAction.psMeV_);
+  analysis->CreateNtupleDColumn("RAW_ECAL_Energy", eventAction.ecalMeV_);
+  analysis->CreateNtupleIColumn("GEN_decay_pdgid", eventAction.decayPdgId_);
+  analysis->CreateNtupleDColumn("GEN_decay_E", eventAction.decayEnergy_);
+  analysis->CreateNtupleDColumn("GEN_decay_px", eventAction.decayPx_);
+  analysis->CreateNtupleDColumn("GEN_decay_py", eventAction.decayPy_);
+  analysis->CreateNtupleDColumn("GEN_decay_pz", eventAction.decayPz_);
   analysis->FinishNtuple();
 }
 
@@ -89,7 +106,7 @@ void RunAction::BeginOfRunAction(const G4Run* run)
   if (!prefix.parent_path().empty()) {
     fs::create_directories(prefix.parent_path());
   }
-  WriteCellMapping(prefix.parent_path() / "cell_geometry.csv");
+  WriteGeometry(prefix.parent_path());
 
   const auto stem = prefix.string() + "_run" + std::to_string(run->GetRunID());
   auto fileName = stem + ".root";

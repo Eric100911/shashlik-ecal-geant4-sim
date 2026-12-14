@@ -5,5 +5,5 @@
 /geometry/test/resolution 1000
 /geometry/test/run placed
 /vis/ASCIITree/verbose 16
-/vis/ASCIITree/set/outFile output/phase1/geometry_tree.txt
+/vis/ASCIITree/set/outFile output/phase2/geometry_tree.txt
 /vis/drawTree World

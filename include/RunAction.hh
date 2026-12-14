@@ -10,8 +10,8 @@ class RunAction : public G4UserRunAction {
 public:
   // The IDs follow the booking order in RunAction's constructor.
   enum Column {
-    RunId, EventId, PdgId, KineticEnergy, GenX, GenY, GenZ, DirX, DirY, DirZ,
-    SpdCells, PsCells, EcalCells, SpdTotal, PsTotal, EcalTotal, ConverterEdep, AbsorberEdep
+    RunId, EventId, PdgId, TotalEnergy, KineticEnergy, Px, Py, Pz, GenX, GenY, GenZ,
+    ConverterEdep, AbsorberEdep
   };
 
   explicit RunAction(EventAction& eventAction);

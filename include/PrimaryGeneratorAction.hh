@@ -4,7 +4,9 @@
 #include <memory>
 
 #include "G4VUserPrimaryGeneratorAction.hh"
+#include "globals.hh"
 
+class G4GenericMessenger;
 class G4ParticleGun;
 
 class PrimaryGeneratorAction : public G4VUserPrimaryGeneratorAction {
@@ -15,6 +17,8 @@ public:
 
 private:
   std::unique_ptr<G4ParticleGun> gun_;
+  G4double maxTheta_ = 0.;
+  std::unique_ptr<G4GenericMessenger> messenger_;
 };
 
 #endif
