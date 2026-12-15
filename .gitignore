@@ -10,3 +10,5 @@ REF/
 
 # Default Geant4 ToolsSG images from interactive sessions.
 g4tsg_offscreen_*.png
+
+.vscode/
