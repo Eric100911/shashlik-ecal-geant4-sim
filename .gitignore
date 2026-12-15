@@ -2,6 +2,9 @@
 /output/
 __pycache__/
 
+# Local production data.
+/data/
+
 # Local course reference PDFs.
 REF/
 
