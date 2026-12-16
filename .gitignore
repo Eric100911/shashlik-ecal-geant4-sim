@@ -2,8 +2,13 @@
 /output/
 __pycache__/
 
+# Local production data.
+/data/
+
 # Local course reference PDFs.
 REF/
 
 # Default Geant4 ToolsSG images from interactive sessions.
 g4tsg_offscreen_*.png
+
+.vscode/
