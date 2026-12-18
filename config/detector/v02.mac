@@ -1,0 +1,4 @@
+# v01 geometry with the Geant4 NIST polystyrene in SPD, PS and ECAL.
+/control/execute config/detector/v01.mac
+/calo/version v02
+/calo/material/activeMaterial G4_POLYSTYRENE

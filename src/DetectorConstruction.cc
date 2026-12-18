@@ -54,11 +54,16 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
   auto* lead = nist->FindOrBuildMaterial("G4_Pb");
   auto* vacuum = nist->FindOrBuildMaterial("G4_Galactic");
 
-  auto* c8h8 = G4Material::GetMaterial("C8H8_Demo", false);
-  if (!c8h8) {
+  auto* c8h8 = DetectorConfig::activeMaterial == "C8H8_Demo"
+      ? G4Material::GetMaterial("C8H8_Demo", false)
+      : nist->FindOrBuildMaterial(DetectorConfig::activeMaterial);
+  if (!c8h8 && DetectorConfig::activeMaterial == "C8H8_Demo") {
     c8h8 = new G4Material("C8H8_Demo", DetectorConfig::c8h8Density, 2);
     c8h8->AddElement(nist->FindOrBuildElement("C"), 8);
     c8h8->AddElement(nist->FindOrBuildElement("H"), 8);
+  }
+  if (!c8h8) {
+    throw std::invalid_argument("Unknown active material: " + DetectorConfig::activeMaterial);
   }
 
   auto* medium = nist->FindOrBuildMaterial(DetectorConfig::worldMaterial);
@@ -101,6 +106,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
                         / c8h8->GetRadlen();
   std::ostringstream budget;
   budget << std::setprecision(12) << "MaterialBudget world=" << world->GetMaterial()->GetName()
+         << " active=" << c8h8->GetName()
          << " density_g_cm3=" << c8h8->GetDensity() / (CLHEP::g / CLHEP::cm3)
          << " Pb_X0_mm=" << lead->GetRadlen() / CLHEP::mm
          << " C8H8_X0_mm=" << c8h8->GetRadlen() / CLHEP::mm

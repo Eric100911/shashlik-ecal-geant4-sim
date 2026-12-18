@@ -17,6 +17,9 @@ PrimaryGeneratorAction::PrimaryGeneratorAction()
   messenger_->DeclareMethodWithUnit("totalEnergy", "GeV", &PrimaryGeneratorAction::SetTotalEnergy,
                                     "Set total energy after selecting /gun/particle.")
       .SetStates(G4State_Idle);
+  messenger_->DeclareProperty("uniformFace", uniformFace_,
+                              "Sample x and y independently on the detector front face at z=0.")
+      .SetStates(G4State_Idle);
   auto& angle = messenger_->DeclarePropertyWithUnit(
       "maxTheta", "rad", maxTheta_, "Half-angle of a uniform solid-angle cone about /gun/direction.");
   angle.SetParameterName("theta", false).SetRange("theta >= 0 && theta <= 3.141592653589793");
@@ -47,7 +50,14 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* event)
     throw std::invalid_argument("Gun vertex must be inside the configured world");
   }
   const auto axis = gun_->GetParticleMomentumDirection();
-  if (maxTheta_ > 0.) {
+  if (uniformFace_) {
+    if (maxTheta_ != 0. || vertex.z() >= 0.) {
+      throw std::invalid_argument("uniformFace requires maxTheta=0 and an upstream vertex");
+    }
+    const auto x = (G4UniformRand() - 0.5) * DetectorConfig::DetectorSizeX();
+    const auto y = (G4UniformRand() - 0.5) * DetectorConfig::DetectorSizeY();
+    gun_->SetParticleMomentumDirection((G4ThreeVector(x, y, 0.) - vertex).unit());
+  } else if (maxTheta_ > 0.) {
     const auto cosTheta = 1. - G4UniformRand() * (1. - std::cos(maxTheta_));
     const auto sinTheta = std::sqrt((1. - cosTheta) * (1. + cosTheta));
     const auto phi = CLHEP::twopi * G4UniformRand();
@@ -56,7 +66,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* event)
   }
   gun_->GeneratePrimaryVertex(event);
   // Keep the macro-defined axis fixed across events and runs.
-  if (maxTheta_ > 0.) {
+  if (uniformFace_ || maxTheta_ > 0.) {
     gun_->SetParticleMomentumDirection(axis);
   }
 }

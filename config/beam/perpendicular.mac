@@ -1,3 +1,4 @@
 /gun/position 0 0 -5000 mm
 /gun/direction 0 0 1
+/beam/uniformFace false
 /beam/maxTheta 0 rad

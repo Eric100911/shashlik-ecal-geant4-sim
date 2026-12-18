@@ -33,6 +33,8 @@ DetectorMessenger::DetectorMessenger()
   Positive(ecal_.DeclareProperty("layerCount", DetectorConfig::layerCount));
   Positive(ecal_.DeclarePropertyWithUnit("absorberThickness", "mm", DetectorConfig::absorberThickness));
   Positive(ecal_.DeclarePropertyWithUnit("activeThickness", "mm", DetectorConfig::ecalActiveThickness));
+  material_.DeclareProperty("activeMaterial", DetectorConfig::activeMaterial)
+      .SetCandidates("C8H8_Demo G4_POLYSTYRENE").SetStates(G4State_PreInit);
   Positive(material_.DeclarePropertyWithUnit("c8h8Density", "g/cm3", DetectorConfig::c8h8Density));
 }
 
@@ -42,11 +44,14 @@ void DetectorConfig::Validate()
     throw std::invalid_argument("Load a complete detector macro before /run/initialize");
   }
   for (auto value : {cellSizeX, cellSizeY, spdThickness, vacuumGapThickness, converterThickness,
-                     psThickness, absorberThickness, ecalActiveThickness, c8h8Density,
+                     psThickness, absorberThickness, ecalActiveThickness,
                      worldSizeX, worldSizeY, worldSizeZ}) {
     if (!std::isfinite(value) || value <= 0.) {
-      throw std::invalid_argument("All dimensions and density must be finite and positive");
+      throw std::invalid_argument("All dimensions must be finite and positive");
     }
+  }
+  if (activeMaterial == "C8H8_Demo" && (!std::isfinite(c8h8Density) || c8h8Density <= 0.)) {
+    throw std::invalid_argument("C8H8_Demo requires a finite, positive density");
   }
   if (nx > std::numeric_limits<G4int>::max() / ny / layerCount) {
     throw std::invalid_argument("Voxel indices exceed G4int");

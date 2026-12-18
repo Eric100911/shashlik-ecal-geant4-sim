@@ -1,0 +1,5 @@
+# Uniform in transverse area at z=0, fixed vertex 5 m upstream.
+/gun/position 0 0 -5000 mm
+/gun/direction 0 0 1
+/beam/maxTheta 0 rad
+/beam/uniformFace true

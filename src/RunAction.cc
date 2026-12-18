@@ -98,7 +98,7 @@ RunAction::RunAction(EventAction& eventAction)
 
   analysis->CreateNtuple("metadata", "Run configuration");
   for (const auto* name : {"detector_version", "production_date", "git_commit", "geant4_version",
-                           "physics_list", "world_material"}) {
+                           "physics_list", "world_material", "active_material"}) {
     analysis->CreateNtupleSColumn(name);
   }
   for (const auto* name : {"run_id", "nx", "ny", "layer_count", "random_seed_1", "random_seed_2"}) {
@@ -139,6 +139,7 @@ void RunAction::WriteMetadata(const G4Run* run)
   analysis->FillNtupleSColumn(table, column++, G4Version);
   analysis->FillNtupleSColumn(table, column++, "FTFP_BERT");
   analysis->FillNtupleSColumn(table, column++, DetectorConfig::worldMaterial);
+  analysis->FillNtupleSColumn(table, column++, DetectorConfig::activeMaterial);
   analysis->FillNtupleIColumn(table, column++, run->GetRunID());
   analysis->FillNtupleIColumn(table, column++, DetectorConfig::nx);
   analysis->FillNtupleIColumn(table, column++, DetectorConfig::ny);
@@ -153,7 +154,7 @@ void RunAction::WriteMetadata(const G4Run* run)
                       DetectorConfig::ecalActiveThickness}) {
     analysis->FillNtupleDColumn(table, column++, length / CLHEP::mm);
   }
-  const auto* active = G4Material::GetMaterial("C8H8_Demo");
+  const auto* active = G4Material::GetMaterial(DetectorConfig::activeMaterial);
   const auto* lead = G4Material::GetMaterial("G4_Pb");
   const auto absorber = DetectorConfig::layerCount * DetectorConfig::absorberThickness / lead->GetRadlen();
   const auto scint = DetectorConfig::layerCount * DetectorConfig::ecalActiveThickness / active->GetRadlen();

@@ -18,6 +18,7 @@ public:
 private:
   void SetTotalEnergy(G4double energy);
   std::unique_ptr<G4ParticleGun> gun_;
+  G4bool uniformFace_ = false;
   G4double maxTheta_ = 0.;
   std::unique_ptr<G4GenericMessenger> messenger_;
 };

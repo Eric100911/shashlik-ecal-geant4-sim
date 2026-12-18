@@ -38,6 +38,7 @@ namespace DetectorConfig {
 // Loaded from config/detector before initialization. Zero denotes a missing value.
 inline G4String version;
 inline G4String worldMaterial;
+inline G4String activeMaterial = "C8H8_Demo";
 inline G4int nx = 0, ny = 0, layerCount = 0;
 inline G4double cellSizeX = 0., cellSizeY = 0.;
 inline G4double spdThickness = 0., vacuumGapThickness = 0.;
