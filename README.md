@@ -152,8 +152,10 @@ python3 analysis/inspect_hits.py output/phase2/electron_run0.root \
 
 ## v02 重建结果
 
-- [光子能量与二维位置刻度、π⁰ 质量](docs/reco/v02.md) 包含验证图表、拟合参数和本地复现命令。
-- [前表面均匀入射样本](docs/reco/uniform-face.md) 记录后续位置刻度所用独立样本的生产与验证。
+报告、验证图表和进度记录见 [Shashlik ECAL 报告仓库](https://github.com/Eric100911/shashlik-ecal-geant4-reco-report)。
+
+- [光子能量与二维位置刻度、π⁰ 质量](https://github.com/Eric100911/shashlik-ecal-geant4-reco-report/blob/main/docs/reco/v02.md) 包含验证图表、拟合参数和本地复现命令。
+- [前表面均匀入射样本](https://github.com/Eric100911/shashlik-ecal-geant4-reco-report/blob/main/docs/reco/uniform-face.md) 记录后续位置刻度所用独立样本的生产与验证。
 
 ## 光子能量重建
 

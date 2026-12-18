@@ -18,7 +18,7 @@ from v02_calibration import fit, predict
 from v02_inputs import OUTPUT, TAG
 
 
-FIGURES = Path("docs/reco/figures/v02")
+FIGURES = OUTPUT / "figures"
 LABELS = {"energy_only": "Energy only", "separate": "Separate E and position",
           "joint": "Joint E and position"}
 COLORS = {"energy_only": "#536886", "separate": "#087f8c", "joint": "#c34c32"}
