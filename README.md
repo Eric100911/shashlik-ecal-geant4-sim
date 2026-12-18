@@ -150,6 +150,11 @@ python3 analysis/inspect_hits.py output/phase2/electron_run0.root \
 
 单文件检查脚本兼容 Phase 1 和 Phase 2，读取 ROOT 旁的 `cell_geometry.csv`，生成五个组件的沉积直方图、一个事例及全样本的三层热图。热图使用 `x/y` 物理坐标。程序的完整数据路径和源码阅读顺序见 [架构说明](docs/architecture.md)，后续待讨论的物理和技术参数见 [技术决策](docs/design-decisions.md)。
 
+## v02 重建结果
+
+- [光子能量与二维位置刻度、π⁰ 质量](docs/reco/v02.md) 包含验证图表、拟合参数和本地复现命令。
+- [前表面均匀入射样本](docs/reco/uniform-face.md) 记录后续位置刻度所用独立样本的生产与验证。
+
 ## 光子能量重建
 
 [`analysis/photon_energy.py`](analysis/photon_energy.py) 复用现有 Phase 2 读取器。先将 ECAL 沿深度投影，与 PS 逐格相加，再以最高能量格为中心累加 3×3，边缘按实际格子裁剪。零沉积事例保留在逐事例表中，seed 为 `-1`，重建能量留空。
