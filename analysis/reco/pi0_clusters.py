@@ -1,10 +1,11 @@
 """Build two-cluster candidates for the v01 sample; truth is kept separate."""
+import logging
 from pathlib import Path
 
 import awkward as ak
 import numpy as np
 import uproot
-from scipy.ndimage import maximum_filter
+from scipy.ndimage import binary_dilation, label, maximum_filter
 
 ROOT = Path("output/production/20261214-v01/root")
 OUT = Path("output/reco/pi0")
@@ -13,6 +14,11 @@ PITCH = 40.4
 DISTANCE = 5000.
 HALF = 5 * PITCH
 THRESHOLD = 100.  # Raw MeV per cluster. No cut on mass or total energy.
+LOGGER = logging.getLogger(__name__)
+NEIGHBOURHOOD = np.ones((3, 3), dtype=bool)
+CELL_INDEX = np.column_stack((np.arange(100) % 10, np.arange(100) // 10))
+NEIGHBOUR_OFFSETS = np.argwhere(NEIGHBOURHOOD) - 1
+NEIGHBOUR_OFFSETS = NEIGHBOUR_OFFSETS[np.any(NEIGHBOUR_OFFSETS != 0, axis=1)]
 
 
 def geometry():
@@ -27,17 +33,70 @@ def geometry():
     return xy, np.r_[63.5, layers["active_z_mm"]]
 
 
-def find_pairs(plane):
-    """8-neighbour local maxima sorted by descending deposit, ties by cell ID."""
+def recenter_plateaus(plane, maximum, peaks, centers, source, event_ids):
+    """Replace each regional maximum by one peak and one window center."""
+    grid = plane.reshape(-1, 10, 10)
+    padded = np.pad(grid, ((0, 0), (1, 1), (1, 1)))
+    rows, cells = np.nonzero(peaks)
+    x, y = CELL_INDEX[cells].T + 1
+    dy, dx = NEIGHBOUR_OFFSETS.T
+    adjacent = padded[rows[:, None], y[:, None] + dy, x[:, None] + dx]
+    tied = np.zeros_like(peaks)
+    tied[rows, cells] = (adjacent == plane[rows, cells, None]).any(axis=1)
+
+    for row in np.flatnonzero(tied.any(axis=1)):
+        for cell in np.flatnonzero(tied[row]):
+            if not tied[row, cell]:
+                continue
+            height = plane[row, cell]
+            components, _ = label(grid[row] == height, structure=NEIGHBOURHOOD)
+            component = components == components.ravel()[cell]
+            members = np.flatnonzero(component)
+            tied[row, members] = False
+            peaks[row, members] = False
+            if np.any(maximum[row, members] > height):
+                continue
+
+            union = binary_dilation(component, structure=NEIGHBOURHOOD).ravel()
+            centroid = np.average(CELL_INDEX[union], axis=0, weights=plane[row, union])
+            lower = np.floor(centroid).astype(int)
+            # Resolve a boundary toward the smaller ID, allowing for centroid roundoff.
+            rounding_error = 8 * np.finfo(float).eps * 10
+            ix, iy = lower + (centroid - lower > 0.5 + rounding_error)
+            representative = members[0]
+            peaks[row, representative] = True
+            centers[row, representative] = 10 * iy + ix
+
+            width, height_cells = np.ptp(CELL_INDEX[members], axis=0) + 1
+            if max(width, height_cells) > 3:
+                event_id = row if event_ids is None else event_ids[row]
+                LOGGER.warning(
+                    "%s event %s: equal-height plateau spans %dx%d cells "
+                    "(%d cells at %.17g MeV); 3x3 window centered on cell %d",
+                    source, event_id, width, height_cells, len(members), height,
+                    centers[row, representative],
+                )
+
+
+def find_pairs(plane, *, source="input batch", event_ids=None):
+    """Rank positive regional maxima by peak height, then by cell ID."""
     maximum = maximum_filter(plane.reshape(-1, 10, 10), size=(1, 3, 3),
                              mode="constant").reshape(-1, 100)
     peaks = (plane == maximum) & (plane > 0)
-    seed = np.argsort(-np.where(peaks, plane, 0.), axis=1, kind="stable")[:, :2]
-    seed_energy = np.take_along_axis(plane, seed, axis=1)
-    delta = np.stack((np.arange(100) % 10 - seed[:, :, None] % 10,
-                      np.arange(100) // 10 - seed[:, :, None] // 10), axis=-1)
+    centers = np.broadcast_to(np.arange(100), plane.shape).copy()
+    recenter_plateaus(plane, maximum, peaks, centers, source, event_ids)
+    first = np.argmax(np.where(peaks, plane, 0.), axis=1)
+    # Two distinct maxima can map to the same window when a plateau surrounds another peak.
+    first_center = np.take_along_axis(centers, first[:, None], axis=1)
+    alternative = peaks & (centers != first_center)
+    second = np.argmax(np.where(alternative, plane, 0.), axis=1)
+    peak = np.column_stack((first, second))
+    seed = np.take_along_axis(centers, peak, axis=1)
+    valid = np.column_stack((peaks.any(axis=1), alternative.any(axis=1)))
+    seed_energy = np.where(valid, np.take_along_axis(plane, peak, axis=1), 0.)
+    delta = CELL_INDEX - CELL_INDEX[seed, None]
     window = np.max(np.abs(delta), axis=-1) <= 1
-    window &= np.take_along_axis(peaks, seed, axis=1)[:, :, None]
+    window &= valid[:, :, None]
     shared = window.all(axis=1)
     d2 = np.sum(delta ** 2, axis=-1)
     weights = window.astype(float)
@@ -46,14 +105,14 @@ def find_pairs(plane):
         split = np.where(d2[:, j] == d2[:, 1-j], fraction[:, None], d2[:, j] < d2[:, 1-j])
         weights[:, j] = np.where(shared, split, weights[:, j])
     np.testing.assert_allclose(weights.sum(axis=1), window.any(axis=1), atol=1e-12)
-    seed[~np.take_along_axis(peaks, seed, axis=1)] = -1
+    seed[~valid] = -1
     return seed, weights, shared
 
 
-def reconstruct(active, xy, depth):
+def reconstruct(active, xy, depth, *, source="input batch", event_ids=None):
     """Only detector deposits and geometry enter reconstruction."""
     plane = active.sum(axis=1)
-    seed, weights, shared = find_pairs(plane)
+    seed, weights, shared = find_pairs(plane, source=source, event_ids=event_ids)
     towers = plane[:, None] * weights
     raw = towers.sum(axis=2)
     safe = np.where(raw > 0, raw, np.nan)
@@ -90,6 +149,19 @@ def checks():
     np.testing.assert_array_equal(w[2].sum(axis=1), [6, 4])
     assert w[3].sum() == 0
 
+    plane = np.zeros((6, 100))
+    plane[0, [44, 45]] = 120
+    plane[1, [44, 45, 46]] = 120
+    plane[2, [44, 45, 46, 47]] = [120, 120, 120, 130]
+    plane[3, [44, 45]] = [np.nextafter(120., np.inf), 120]
+    plane[4, [44, 55]] = 120
+    plane[5, [44, 46]] = 120
+    seed, weights, _ = find_pairs(plane)
+    np.testing.assert_array_equal(seed, [[44, -1], [45, -1], [47, -1],
+                                         [44, -1], [44, -1], [44, 46]])
+    np.testing.assert_allclose((weights * plane[:, None]).sum(axis=(1, 2)),
+                               [240, 360, 250, 240, 240, 240])
+
 
 def main():
     checks()
@@ -105,7 +177,7 @@ def main():
             ecal = ak.to_numpy(t.RAW_ECAL_Energy).reshape(-1, 66, 100)
             active = np.concatenate([ak.to_numpy(t.RAW_PS_Energy)[:, None, :], ecal], axis=1)
             assert np.isfinite(active).all() and np.min(active) >= 0.
-            reco = reconstruct(active, xy, depth)
+            reco = reconstruct(active, xy, depth, source=path.name, event_ids=ak.to_numpy(t.event_id))
             pieces.append(dict(run_id=ak.to_numpy(t.run_id), event_id=ak.to_numpy(t.event_id),
                                **reco, **truth(t)))
     result = {name: np.concatenate([part[name] for part in pieces]) for name in pieces[0]}
