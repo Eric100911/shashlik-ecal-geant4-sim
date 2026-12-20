@@ -4,7 +4,7 @@ from pathlib import Path
 import awkward as ak
 import numpy as np
 import uproot
-from scipy.ndimage import maximum_filter
+from scipy.ndimage import convolve, label, maximum_filter
 
 ROOT = Path("output/production/20261214-v01/root")
 OUT = Path("output/reco/pi0")
@@ -27,11 +27,24 @@ def geometry():
     return xy, np.r_[63.5, layers["active_z_mm"]]
 
 
-def find_pairs(plane):
+def find_pairs(plane, *, merge_plateaus=True):
     """8-neighbour local maxima sorted by descending deposit, ties by cell ID."""
     maximum = maximum_filter(plane.reshape(-1, 10, 10), size=(1, 3, 3),
                              mode="constant").reshape(-1, 100)
     peaks = (plane == maximum) & (plane > 0)
+    if merge_plateaus:
+        # Adjacent local maxima must have equal height. Collapse each
+        # eight-connected component to its lowest cell ID.
+        grid = peaks.reshape(-1, 10, 10)
+        # Only rows containing neighbouring peaks need component labelling.
+        neighbours = convolve(grid.astype(int), np.ones((1, 3, 3), dtype=int),
+                              mode="constant")
+        for row in np.flatnonzero((grid & (neighbours > 1)).any(axis=(1, 2))):
+            components, count = label(grid[row], structure=np.ones((3, 3), dtype=int))
+            flat = grid[row].ravel()
+            for group in range(1, count + 1):
+                members = np.flatnonzero(components.ravel() == group)
+                flat[members[1:]] = False
     seed = np.argsort(-np.where(peaks, plane, 0.), axis=1, kind="stable")[:, :2]
     seed_energy = np.take_along_axis(plane, seed, axis=1)
     delta = np.stack((np.arange(100) % 10 - seed[:, :, None] % 10,
@@ -70,8 +83,13 @@ def truth(t):
     assert ak.all(ak.num(t.GEN_decay_pdgid) == 2) and ak.all(t.GEN_decay_pdgid == 22)
     energy = ak.to_numpy(t.GEN_decay_E)
     p = np.stack([ak.to_numpy(t["GEN_decay_p" + k]) for k in "xyz"], axis=-1)
-    np.testing.assert_allclose(energy.sum(axis=1), 10000., atol=1e-4)
-    np.testing.assert_allclose(np.linalg.norm(p, axis=2), energy, atol=1e-5)
+    np.testing.assert_allclose(energy.sum(axis=1), ak.to_numpy(t.GEN_E), rtol=0, atol=1e-4)
+    np.testing.assert_allclose(np.linalg.norm(p, axis=2), energy, rtol=0, atol=1e-5)
+    parent_p = np.column_stack([ak.to_numpy(t["GEN_p" + axis]) for axis in "xyz"])
+    np.testing.assert_allclose(p.sum(axis=1), parent_p, rtol=0, atol=1e-4)
+    np.testing.assert_allclose(ak.to_numpy(t.GEN_z_init), -DISTANCE, rtol=0, atol=1e-9)
+    for axis in "xy":
+        np.testing.assert_allclose(ak.to_numpy(t[f"GEN_{axis}_init"]), 0, rtol=0, atol=1e-9)
     pz = p[:, :, 2]
     impact = DISTANCE * p[:, :, :2] / pz[:, :, None]
     return dict(true_energy=energy, true_p=p, true_xy=impact,
@@ -99,7 +117,7 @@ def main():
     with path.open("rb") as stream, uproot.open(stream, use_threads=False) as root:
         assert root["events"].num_entries == 10000
         keys = ["run_id", "event_id", "RAW_PS_Energy", "RAW_ECAL_Energy", "GEN_decay_*",
-                "GEN_x_init", "GEN_y_init", "GEN_z_init"]
+                "GEN_x_init", "GEN_y_init", "GEN_z_init", "GEN_E", "GEN_px", "GEN_py", "GEN_pz"]
         for t in root["events"].iterate(filter_name=keys, step_size=250):
             assert ak.all((t.GEN_x_init == 0) & (t.GEN_y_init == 0) & (t.GEN_z_init == -DISTANCE))
             ecal = ak.to_numpy(t.RAW_ECAL_Energy).reshape(-1, 66, 100)

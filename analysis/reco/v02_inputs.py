@@ -2,13 +2,14 @@
 
 import argparse
 import csv
+import re
 from pathlib import Path
 
 import awkward as ak
 import numpy as np
 import uproot
 
-from energy_inputs import single_cluster
+from energy_inputs import ENERGIES, single_cluster
 from pi0_clusters import DISTANCE, PITCH, THRESHOLD, find_pairs, truth
 
 
@@ -54,10 +55,14 @@ def read_shard(root_dir, row, cells, centers, outer):
 
     required = dict(active_material="G4_POLYSTYRENE", detector_version="v02",
                     production_date=row["tag"][:8], run_id=0, nx=10, ny=10, layer_count=66,
+                    cell_size_x_mm=PITCH, cell_size_y_mm=PITCH, spd_thickness_mm=15.,
+                    gap_thickness_mm=13., converter_thickness_mm=15., ps_thickness_mm=15.,
+                    absorber_thickness_mm=2., active_thickness_mm=4.,
                     random_seed_1=int(row["seed1"]), random_seed_2=int(row["seed2"]))
     if any(list(meta[key]) != [value] for key, value in required.items()):
         raise ValueError(f"{path}: metadata differs from manifest or detector configuration")
     if (len(events) != expected or not ak.all(events.run_id == 0)
+            or not all(ak.all(np.isfinite(events[field])) for field in TRUTH)
             or not np.array_equal(ak.to_numpy(events.event_id), np.arange(expected))):
         raise ValueError(f"{path}: invalid shard size or event keys")
     if not ak.all((events.GEN_pdgid == PDG[particle]) & (abs(events.GEN_E - 1000 * energy) < 1e-5)
@@ -69,7 +74,8 @@ def read_shard(root_dir, row, cells, centers, outer):
     result = dict(file_name=np.repeat(row["file"], expected), run_id=ak.to_numpy(events.run_id),
                   event_id=ak.to_numpy(events.event_id), plane_mev=plane, spd_mev=spd,
                   beam=np.repeat(row["beam"], expected), split=np.repeat(row["split"], expected),
-                  particle=np.repeat(particle, expected), total_GeV=np.full(expected, energy))
+                  particle=np.repeat(particle, expected), total_GeV=np.full(expected, energy),
+                  tag=np.repeat(row["tag"], expected))
     if particle == "pi0":
         seed, weights, shared = find_pairs(plane)
         result.update(cluster_observables(plane[:, None] * weights, centers, outer))
@@ -93,9 +99,26 @@ def run(manifest, output):
     names = [row["file"] for row in rows]
     if not rows or len(set(names)) != len(names) or any(Path(name).name != name for name in names):
         raise ValueError("Manifest must contain unique shard filenames relative to root/")
-    if any((row["tag"], row["active_material"]) != (TAG, "G4_POLYSTYRENE")
-           or row["split"] not in {"train", "test"} for row in rows):
-        raise ValueError("Expected v02 Polystyrene entries with fixed train/test partitions")
+    tags = {row["tag"] for row in rows}
+    if (len(tags) != 1 or not re.fullmatch(r"[0-9]{8}-v02_G4_POLYSTYRENE", next(iter(tags)))
+            or any(row["active_material"] != "G4_POLYSTYRENE" or row["split"] not in {"train", "test"}
+                   for row in rows)):
+        raise ValueError("Expected one v02 Polystyrene campaign with fixed train/test partitions")
+    expected_photons = {(beam, energy, split)
+                        for beam, energies in (("uniform_cone", ENERGIES), ("wideCone60mrad", (1, 2, 5)))
+                        for energy in energies for split in ("train", "test")}
+    coverage = {(row["beam"], int(row["total_GeV"]), row["split"]) for row in rows
+                if row["particle"] == "gamma" and int(row["events"]) > 0}
+    if (not expected_photons <= coverage or not any(row["particle"] == "pi0" for row in rows)
+            or any(row["particle"] not in PDG or int(row["events"]) <= 0 for row in rows)):
+        raise ValueError("Missing v02 photon train/test coverage or diphoton sample")
+    seeds = [(int(row["seed1"]), int(row["seed2"])) for row in rows]
+    if len(set(seeds)) != len(seeds):
+        raise ValueError("Duplicate random seed pairs in manifest")
+    layers = np.genfromtxt(root_dir / "layer_geometry.csv", names=True, delimiter=",")
+    np.testing.assert_array_equal(layers["layer"], np.arange(66))
+    np.testing.assert_array_equal(layers["first_voxel_id"], 100 * np.arange(66))
+    np.testing.assert_allclose(layers["active_z_mm"], 75 + 6 * np.arange(66), rtol=0, atol=1e-9)
     cells = np.genfromtxt(root_dir / "cell_geometry.csv", names=True, delimiter=",")
     np.testing.assert_array_equal(cells["cell_id"], np.arange(100))
     np.testing.assert_array_equal(cells["cell_id"], cells["ix"] + 10*cells["iy"])

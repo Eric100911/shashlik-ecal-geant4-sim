@@ -187,7 +187,15 @@ def direction(xy):
 
 
 def pi0_results(model, data, output, figures):
-    use = data["selected"]
+    raw_selected = data["selected"]
+    initial = evaluate(model, data, raw_selected)
+    validity = {key: ((np.isfinite(e) & (e > 0)).all(axis=1)
+                      & np.isfinite(xy).all(axis=(1, 2))) for key, (e, xy) in initial.items()}
+    common = np.logical_and.reduce(list(validity.values()))
+    use = raw_selected.copy()
+    use[raw_selected] = common
+    if not use.any():
+        raise ValueError("No common valid diphoton candidates")
     true_xy, raw_xy = data["true_xy"][use], data["xy_mm"][use]
     truth_energy = data["true_energy"][use]
     truth_mass = mass(truth_energy, data["true_p"][use] / truth_energy[..., None])
@@ -250,7 +258,7 @@ def pi0_results(model, data, output, figures):
     nearest_range = model["energy_range_GeV"]
     baseline_energies = predictions["separate"][0]
     outcomes = {key: data[key] for key in ("file_name", "run_id", "event_id", "selected")}
-    outcomes.update(inside=inside, matched=np.zeros(len(inside), dtype=bool))
+    outcomes.update(inside=inside, valid_all=use, matched=np.zeros(len(inside), dtype=bool))
     outcomes["matched"][use] = matched
     for key in LABELS:
         outcomes[f"mass_{key}_MeV"] = np.full(len(use), np.nan)
@@ -262,7 +270,8 @@ def pi0_results(model, data, output, figures):
         outcomes[f"xy_{key}_mm"][use] = xy
     np.savez_compressed(output / "pi0_masses.npz", **outcomes)
     plot_masses(masses, rows, figures / "pi0_mass_comparison.png")
-    return dict(generated=len(use), geometrically_inside=int(inside.sum()), selected=int(use.sum()),
+    return dict(generated=len(use), geometrically_inside=int(inside.sum()), selected=int(raw_selected.sum()), common_valid=int(use.sum()),
+                valid_by_method={key: int(mask.sum()) for key, mask in validity.items()},
                 selected_inside=int((use & inside).sum()), matched=int(matched.sum()),
                 below_joint_energy_range=int((baseline_energies < nearest_range[0]).any(axis=1).sum()),
                 above_joint_energy_range=int((baseline_energies > nearest_range[1]).any(axis=1).sum()),
@@ -273,8 +282,10 @@ def pi0_results(model, data, output, figures):
 def plot_masses(masses, rows, path):
     fig, (ax, ab) = plt.subplots(1, 2, figsize=(11.3, 4.45), layout="constrained",
                                  gridspec_kw={"width_ratios": [1.55, 1]})
+    maximum = max(values.max() for values in masses.values())
+    bins = np.arange(0, maximum + 1.5, 1.5)
     for method, values in masses.items():
-        ax.hist(values, bins=np.arange(65, 190, 1.5), weights=np.full(len(values), 1/len(values)),
+        ax.hist(values, bins=bins, weights=np.full(len(values), 1/len(values)),
                 histtype="step", lw=1.55, color=COLORS[method], label=LABELS[method])
     ax.axvline(REFERENCE, color="#637489", lw=1, ls="--")
     ax.set(xlabel="Diphoton mass [MeV]", ylabel="Fraction per 1.5 MeV", title="Same candidates and fixed selection")
@@ -298,6 +309,7 @@ def run(output, figures):
     figures.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "font.size": 10})
     with np.load(output / "single.npz") as single:
+        tag = str(single["tag"][0]) if "tag" in single else TAG
         fields = ("file_name", "run_id", "event_id", "particle", "beam", "split", "total_GeV",
                   "raw_GeV", "xy_mm", "outer_fraction", "true_xy")
         data = {key: single[key] for key in fields}
@@ -306,7 +318,7 @@ def run(output, figures):
     photon = photon_results(model, data, output, figures)
     with np.load(output / "pi0.npz") as pi0:
         results = pi0_results(model, pi0, output, figures)
-    summary = dict(tag=TAG, threshold_raw_MeV=THRESHOLD, photon=photon, pi0=results)
+    summary = dict(tag=tag, threshold_raw_MeV=THRESHOLD, photon=photon, pi0=results)
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"Wide photon test: {photon['wide_test']} generated, {photon['inside']} front-face impacts, "
           f"{photon['measured']} reconstructed")

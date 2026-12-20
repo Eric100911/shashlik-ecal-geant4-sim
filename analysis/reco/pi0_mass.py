@@ -42,6 +42,13 @@ def directions(xy, z, beta):
 
 
 def mass(energy, dirs):
+    if energy.ndim != 2 or energy.shape[1] != 2 or dirs.shape != (*energy.shape, 3):
+        raise ValueError("Expected energy (events, 2) and directions (events, 2, 3)")
+    if not np.isfinite(energy).all() or (energy <= 0).any():
+        raise ValueError("Photon energies must be finite and strictly positive")
+    if not np.isfinite(dirs).all() or not np.allclose(
+            np.linalg.norm(dirs, axis=-1), 1, rtol=0, atol=1e-8):
+        raise ValueError("Photon directions must be finite unit vectors")
     # For unit vectors, |u-v|^2 = 2(1-cos theta). No small-angle approximation.
     return np.sqrt(energy[:, 0] * energy[:, 1]) * np.linalg.norm(dirs[:, 0] - dirs[:, 1], axis=-1)
 
@@ -79,11 +86,11 @@ def main():
     energy = cal['a'] * raw + 1000 * cal['b']
     low = cal['a_low'] * raw + 1000 * cal['b_low']
     unit = directions(xy, z, beta)
-    masses = {k: mass(energy, u)[accept] for k, u in unit.items()}
+    masses = {k: mass(energy[accept], u[accept]) for k, u in unit.items()}
     for m in masses.values():
         assert np.isfinite(m).all()
     mederr, unc, boot = compare(masses)
-    print("Low energy calibration, angle:", estimate(mass(low, unit["angle"])[accept]))
+    print("Low energy calibration, angle:", estimate(mass(low[accept], unit["angle"][accept])))
     print("z quantiles", np.quantile(z[accept], [.16, .50, .84]))
     print("Mass tails:", np.histogram(masses['angle'], [0, 60, 210, np.inf])[0])
 
@@ -112,7 +119,7 @@ def main():
         # Symmetric product and opening angle do not require sorting daughters.
         for desc, en, u in [("both reco", energy, unit['angle']),
                             ("true E", E, unit['angle']), ("true dir", energy, p/E[:, :, None])]:
-            print(desc, estimate(mass(en, u)[mask]))
+            print(desc, estimate(mass(en[mask], u[mask])))
 
     n = len(raw)
     values = dict(run_id=data['run_id'], event_id=data['event_id'], selected=accept,

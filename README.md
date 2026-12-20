@@ -39,32 +39,6 @@ cmake --build build -j 4
 
 首次运行得到 `output/phase2/electron_run0.root` 和 `gamma_run0.root`，重跑时追加数字后缀。请将两个几何 CSV 与 ROOT 放在一起。几何改变时使用独立的输出目录，程序会拒绝覆盖内容不匹配的映射。
 
-### 使用随包数据或重新生成样本
-
-合作项目包的 `data/` 保留了 v01 生产数据。已有 Python 分析依赖时，可以直接以 `data/manifest.csv` 运行下方的光子能量和位置模块。
-
-如需从模拟重新开始，在已安装 Geant4 的本机 `root` 环境中，从项目根目录执行以下命令。为新的生产批次选一个尚不存在的目录：
-
-```bash
-micromamba activate root
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$CONDA_PREFIX"
-cmake --build build --parallel 4
-(set -e
-python production/generate_macros.py output/reproduction-v01 \
-  --date 20261214 --density 0.964 --pi0-to-2gamma
-for macro in output/reproduction-v01/macros/*.mac; do
-  ./build/calo_demo "$macro" > "output/reproduction-v01/logs/$(basename "$macro" .mac).log" 2>&1
-done
-
-python analysis/photon_energy.py output/reproduction-v01/manifest.csv --output-dir output/repro_photon_energy
-python analysis/photon_position.py output/reproduction-v01/manifest.csv --output-dir output/repro_photon_position
-python analysis/photon_position.py output/reproduction-v01/manifest.csv --mode reco-energy \
-  --output-dir output/repro_photon_position_reco_energy
-)
-```
-
-每个宏启动一个独立的 Geant4 进程。等所有生产任务成功完成再运行分析，重跑数据写入 `output/reproduction-v01/`。随包数据保留在 `data/`，可以随时切回用于分析。
-
 ## 切换构型
 
 从项目根目录执行。运行宏先加载探测器参数，在 `/run/initialize` 前覆盖个别值，初始化后设置粒子源。只修改 macro 时直接启动新进程即可。自定义旧宏需要在初始化前补上第一行。
@@ -154,62 +128,6 @@ python3 analysis/inspect_hits.py output/phase2/electron_run0.root \
 
 - [光子能量与二维位置刻度、π⁰ 质量](docs/reco/v02.md) 包含验证图表、拟合参数和本地复现命令。
 - [前表面均匀入射样本](docs/reco/uniform-face.md) 记录后续位置刻度所用独立样本的生产与验证。
-
-## 光子能量重建
-
-[`analysis/photon_energy.py`](analysis/photon_energy.py) 复用现有 Phase 2 读取器。先将 ECAL 沿深度投影，与 PS 逐格相加，再以最高能量格为中心累加 3×3，边缘按实际格子裁剪。零沉积事例保留在逐事例表中，seed 为 `-1`，重建能量留空。
-
-在已有 uproot、Awkward、NumPy 和 Matplotlib 的 Python 环境中另需 SciPy。`data/` 是 Git 忽略的本地输入目录。新克隆仓库后，从小组的 v01 数据包取出以下文件，按清单所用的文件名放置：
-
-```text
-data/
-├── manifest.csv
-└── root/
-    ├── cell_geometry.csv
-    ├── layer_geometry.csv
-    └── gamma_*.root          8 个光子能量点，每点 2,000 个事例
-```
-
-电子、π⁺ 和 π⁰ 的 ROOT 文件可同放在 `data/root/`，供小组其他分析使用。`runs.csv` 可放在 `data/` 留作生产记录。光子能量重建只读取上图列出的文件。
-
-从仓库根目录运行：
-
-```bash
-python3 analysis/photon_energy.py data/manifest.csv
-```
-
-默认输出到 `output/photon_energy/`，可用 `--output-dir` 指定其他路径。
-
-- `photon_events.csv` 保留 `(file, run_id, event_id)`、seed、簇能量和刻度后能量。
-- `photon_energy_scan.csv` 汇总 8 个能量点的高斯峰、刻度残差和分辨率。
-- `photon_energy_fit.json` 保存 `calibration.slope`、`calibration.intercept_GeV` 和分辨率拟合参数。π⁰ 分析可导入 `analysis.photon_energy.calibrate_energy`，对两个光子的簇能量分别应用同一刻度，输入和输出均为 GeV。
-- 四张图分别展示原始能谱、刻度后能谱、线性刻度与残差、能量分辨率。两张能谱图均叠加高斯峰芯拟合。
-
-高斯拟合窗口取中位数 ±2.5 倍缩放 MAD。线性刻度按峰位误差加权，刻度后以高斯峰宽除以峰位计算分辨率，误差传播包含峰位与峰宽的协方差，把全局刻度系数视为固定。能谱和刻度残差对应这批用于定标的光子样本。
-
-## 光子位置重建与刻度
-
-[`analysis/photon_position.py`](analysis/photon_position.py) 复用相同的 3×3 簇，用各格的 PS + ECAL 沉积能量对格心坐标加权，得到横向质心。真值坐标由初级光子从生成点沿初始方向外推至探测器前表面 `z = 0 mm` 得到。
-
-```bash
-python3 analysis/photon_position.py data/manifest.csv
-```
-
-位置刻度是选做项。对每个已知束流能量，偶数行事例拟合质心的修正量，奇数行事例独立评估。x、y 共用一条修正曲线，包含线性项和以格距为周期的前两阶正弦项。各点分别报告 x、y 的偏差、残差标准差和 RMS。系数适用于相应能量和本次束流覆盖区。
-
-程序单列真值落在阵列前表面范围内的事例数和有非空簇的事例数。零沉积事例没有可用质心，位置刻度只能修正已有的质心。输出在 `output/photon_position/`，包含 `photon_position_scan.csv`、`photon_position_fit.json`、八个能量点的原始质心与真值分布图、50 GeV 残差图和八点分辨率图。`position_distribution_all.png` 汇总所有能量的非空簇，图题中的 RMS 来自逐事例的原始质心减真值。
-
-逐束流能量刻度是默认模式。若事例的真实能量未知，可以运行联合刻度：
-
-```bash
-python3 analysis/photon_position.py data/manifest.csv --mode reco-energy
-```
-
-联合模式合并八组训练事例。用同一批训练事例拟合线性能量刻度，再让位置曲线的各项系数随 `log(E_reco / GeV)` 作二次变化。重建能量会限制在位置训练样本的重建能量范围内。对测试事例，修正输入是原始质心和簇沉积能量。真值只用于划分评估组和计算误差。
-
-联合模式写入 `output/photon_position_reco_energy/`。分辨率图和 CSV 同时给出原始质心、联合刻度和已知束流能量的逐组刻度对照，三者使用同一批测试事例。JSON 中的 `model` 可传给 `calibrate_joint_position`，坐标单位是 mm，簇沉积能量单位是 GeV。
-
-两种模式都生成 `position_calibrated_distributions.png` 和 `position_calibrated_distribution_all.png`。前者按八个能量点分面，后者合并能量。三条曲线分别为同一批测试事例的原始质心、真值和刻度后位置，使用相同分箱。
 
 ```text
 .

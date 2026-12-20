@@ -74,7 +74,9 @@ base=$PWD
 key=$1
 events=$2
 work=$(mktemp -d "$base/attempts/$key.XXXXXX")
-source {LCG}
+if [[ "${{CALO_LOCAL_ENV:-0}}" != 1 ]]; then
+    source {LCG}
+fi
 if [[ -d "$base/lib" ]]; then
     export LD_LIBRARY_PATH="$base/lib:$LD_LIBRARY_PATH"
 fi
@@ -84,6 +86,12 @@ ln -s "$base/config" config
 grep -Fq ' active=G4_POLYSTYRENE ' run.log
 grep -Eq "Number of events processed : $events$" run.log
 grep -q 'close file .*done' run.log
+for mapping in cell_geometry.csv layer_geometry.csv; do
+    target="$base/root/$mapping"
+    if ! ln "$mapping" "$target" 2>/dev/null; then
+        cmp "$mapping" "$target"
+    fi
+done
 ln sample.root "$base/root/$key.root"
 """)
     runner.chmod(0o755)
