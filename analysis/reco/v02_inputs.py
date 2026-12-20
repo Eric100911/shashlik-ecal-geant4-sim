@@ -77,7 +77,7 @@ def read_shard(root_dir, row, cells, centers, outer):
                   particle=np.repeat(particle, expected), total_GeV=np.full(expected, energy),
                   tag=np.repeat(row["tag"], expected))
     if particle == "pi0":
-        seed, weights, shared = find_pairs(plane)
+        seed, weights, shared = find_pairs(plane, source=path.name, event_ids=result["event_id"])
         result.update(cluster_observables(plane[:, None] * weights, centers, outer))
         result.update(seed=seed, shared_mev=np.sum(shared * plane, axis=1), **truth(events))
         result["selected"] = (1000 * result["raw_GeV"] >= THRESHOLD).all(axis=1)

@@ -52,6 +52,18 @@ class Correctness(unittest.TestCase):
             np.testing.assert_allclose((weights*grid[:, None]).sum(axis=(1, 2)), grid.sum(axis=1))
             self.assertAlmostEqual(weights[3, 0, 1], 120/220)
 
+    def test_plateau_recentering_and_warning(self):
+        grid = np.zeros((3, 100))
+        grid[0, [44, 45, 46]] = 120
+        grid[1, [44, 45, 46, 47]] = [120, 120, 120, 130]
+        grid[2, [44, 45, 46, 47]] = 120
+        with self.assertLogs("pi0_clusters", level="WARNING") as logs:
+            seeds, weights, _ = find_pairs(grid, source="sample.root", event_ids=[10, 11, 12])
+        np.testing.assert_array_equal(seeds, [[45, -1], [47, -1], [45, -1]])
+        np.testing.assert_allclose((weights * grid[:, None]).sum(axis=(1, 2)), [360, 250, 360])
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("sample.root event 12: equal-height plateau spans 4x1 cells", logs.output[0])
+
     def test_physical_inputs(self):
         directions = np.array([[[1., 0, 0], [-1., 0, 0]]])
         np.testing.assert_allclose(mass(np.array([[3., 3.]]), directions), [6.])
