@@ -8,14 +8,14 @@
 
 | 组件 | 材料 | z 范围（mm） |
 |---|---|---:|
-| SPD | `C8H8_Demo` | 0–15 |
+| SPD | `G4_POLYSTYRENE` | 0–15 |
 | Vacuum Gap 1 | `G4_Galactic` | 15–28 |
 | Lead Converter | `G4_Pb` | 28–43 |
 | Vacuum Gap 2 | `G4_Galactic` | 43–56 |
-| PS | `C8H8_Demo` | 56–71 |
-| ECAL，66 个周期 | 每周期 2 mm `G4_Pb` + 4 mm `C8H8_Demo` | 71–467 |
+| PS | `G4_POLYSTYRENE` | 56–71 |
+| ECAL，66 个周期 | 每周期 2 mm `G4_Pb` + 4 mm `G4_POLYSTYRENE` | 71–467 |
 
-`C8H8_Demo` 使用自然同位素组成的碳和氢，原子数比为 8∶8。**按课件 24.1 X₀ 反推的主配置密度为 0.964 g/cm³**。几何参数见 [v01.mac](config/detector/v01.mac)，束流设置见 [config/beam](config/beam)。World 使用 `G4_Galactic` 真空，全长 2 m × 2 m × 12 m。物理列表为 `FTFP_BERT`，使用默认 Production Cuts。
+上表为当前 [v02 生产构型](config/detector/v02.mac)。它沿用 v01 的几何，SPD、PS 和 ECAL 的灵敏单元使用 Geant4 NIST 的聚苯乙烯 `G4_POLYSTYRENE`，密度为 1.06 g/cm³。[v01 历史构型](config/detector/v01.mac) 使用碳氢原子数比为 8∶8 的 `C8H8_Demo`，按课件的 24.1 X₀ 反推密度为 0.964 g/cm³。World 使用 `G4_Galactic` 真空，全长 2 m × 2 m × 12 m。物理列表为 `FTFP_BERT`，使用默认 Production Cuts。
 
 ## 编译与 batch
 
@@ -67,11 +67,10 @@ python analysis/photon_position.py output/reproduction-v01/manifest.csv --mode r
 
 ## 切换构型
 
-从项目根目录执行。运行宏先加载探测器参数，在 `/run/initialize` 前覆盖个别值，初始化后设置粒子源。只修改 macro 时直接启动新进程即可。自定义旧宏需要在初始化前补上第一行。
+从项目根目录执行。运行宏先加载探测器参数，在 `/run/initialize` 后设置粒子源。下面的示例加载 v02，复现 v01 数据时改用 `config/detector/v01.mac`。
 
 ```text
-/control/execute config/detector/v01.mac
-/calo/material/c8h8Density 0.964 g/cm3
+/control/execute config/detector/v02.mac
 /run/initialize
 /production/seeds 31125 41025
 /control/execute config/beam/cell55.mac
@@ -92,7 +91,7 @@ python3 analysis/inspect_hits.py output/phase21/small/check.root --expect-events
 
 ## ROOT 数据
 
-每个新文件含一行 `metadata`，记录配置版本、日期标签、CMake 配置时的 Git 修订、Geant4 版本、物理列表、World 材料与尺寸、几何参数、实际密度、辐射长度和生产种子。用 `/production/date YYYYMMDD` 设日期，未指定时记为 `unspecified`。用 `/production/seeds` 在每个 Run 前设置种子，未通过此命令设置时两列为 0。
+每个新文件含一行 `metadata`，记录配置版本、日期标签、CMake 配置时的 Git 修订、Geant4 版本、物理列表、World 材料与尺寸、几何参数、灵敏层材料 `active_material`、实际密度 `c8h8_density_g_cm3`、辐射长度和生产种子。用 `/production/date YYYYMMDD` 设日期，未指定时记为 `unspecified`。用 `/production/seeds` 在每个 Run 前设置种子，未通过此命令设置时两列为 0。
 
 `events` 表每事例一行。能量单位 MeV，动量 MeV/c，位置 mm。入射动能由 `/gun/energy` 指定。
 

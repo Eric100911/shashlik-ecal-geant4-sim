@@ -6,7 +6,8 @@
 
 | 宏或命令 | 用途 |
 |---|---|
-| [v01.mac](../config/detector/v01.mac) | 唯一的基准尺寸表，World 可选 G4_Galactic 或 G4_AIR。两段间隙始终为真空。 |
+| [v02.mac](../config/detector/v02.mac) | 当前生产构型。沿用 v01 几何，SPD、PS 和 ECAL 灵敏层使用 NIST `G4_POLYSTYRENE`（1.06 g/cm³）。 |
+| [v01.mac](../config/detector/v01.mac) | 基准尺寸和 v01 灵敏层材料 `C8H8_Demo`。World 可选 G4_Galactic 或 G4_AIR。两段间隙始终为真空。 |
 | [small.mac](../config/detector/small.mac) | 加载 v01 后覆盖部分参数，检查非方形横向阵列、两周期及单位换算。 |
 | [cell55.mac](../config/beam/cell55.mac) | 固定在 v01 的 cell 55 中心，垂直入射。更改尺寸时须自行调整这个固定位置。 |
 | [uniform_cone.mac](../config/beam/uniform_cone.mac) | 从 (0, 0, −5000) mm 在 +z 半角 0.01 rad 内按立体角均匀发射。 |
@@ -15,7 +16,7 @@
 
 几何的输入量是全长。尺寸、密度和单元数必须为正。Geant4 检查单位，C++ 在构造前检查几何关系。单元编号仍为 iy × nx + ix，体素编号为 layer × nx × ny + cell。单个轴只有一个单元时，旧的 CSV 绘图工具无法从相邻中心推断宽度。
 
-## 复现密度扫描
+## 复现 v01 密度扫描
 
 先按 [README](../README.md) 加载环境和编译。生成器要求新的目录，避免覆盖原清单。运行已有清单时另选新目录，防止自动添加的文件名后缀使清单指向旧文件。
 
@@ -35,6 +36,14 @@ python3 analysis/density_scan.py "$dir"
 
 ## 生成生产清单
 
+v02 使用 [prepare_polystyrene.py](../production/prepare_polystyrene.py) 生成宏、清单和 HTCondor 提交文件。附加 `--uniform-face` 可生成 1、2、5 GeV 的前表面均匀入射光子。
+
+```bash
+python3 production/prepare_polystyrene.py output/production/v02 --date 20261215
+```
+
+复现 v01 生产批次时使用旧入口。
+
 ```bash
 python3 production/generate_macros.py output/production/20261214-v01 --date 20261214 --density 0.964 --pi0-to-2gamma
 ```
@@ -43,4 +52,4 @@ python3 production/generate_macros.py output/production/20261214-v01 --date 2026
 
 `--pi0-to-2gamma` 仅在 π⁰ 任务中加载 [双光子宏](../config/beam/pi0_to_2gamma.mac)。它修改该进程内的 π⁰ 衰变表，包括次级 π⁰。Geant4 11.4.2 中 0 和 1 号道分别为双光子和 Dalitz 道，切换版本后需重新核对。此模式的效率分母是已指定双光子道的生成事例。省略该选项则保留自然分支比，文件标记为 inclusiveDecay。双光子选择可用 GEN_decay_pdgid 复核。
 
-主配置按 24.1 X₀ 反推取 0.964 g/cm³，标签为 `scintC8H8Density0p964`。对照配置见 [v01_density1p000.mac](../config/detector/v01_density1p000.mac)，标签为 `scintC8H8Density1p000`。历史扫描中 0.965 点保持原值。
+v01 按 24.1 X₀ 反推密度 0.964 g/cm³，标签为 `scintC8H8Density0p964`。对照配置见 [v01_density1p000.mac](../config/detector/v01_density1p000.mac)，标签为 `scintC8H8Density1p000`。历史扫描中 0.965 点保持原值。
