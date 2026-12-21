@@ -21,6 +21,14 @@ METHODS = ([(k,) for k in SINGLES] + list(combinations(SHAPES, 2))
            + [("C13", "C35", "R"), ("C13", "M3", "D3"), ("M3", "C13", "D3"),
               ("PSmin",), ("PS3min",), ("M3", "PS3min"), ("C13", "M3", "D3", "PS3min"),
               ("C13", "C35", "PSmin")])
+PS_CUTS = ("PSmin", "PS3min", "PS5min")
+for inputs in [(), ("C13",), ("C35",), ("M3",), ("M5",), ("D3",), ("D5",),
+               ("C13", "C35"), ("C35", "M3"), ("C35", "M5"), ("M3", "M5")]:
+    for ps in PS_CUTS:
+        if inputs + (ps,) not in METHODS:
+            METHODS.append(inputs + (ps,))
+        if inputs == ("C13", "C35"):
+            METHODS.append((ps,) + inputs)
 
 
 def divide(x, y):
@@ -47,6 +55,7 @@ def features(plane, ps_cells=None):
                 M2=m, M3=m3, M5=m5, D=d, D3=d3, D5=d5)
     if ps_cells is not None:
         values["PS3min"] = (ps_cells * (radius <= 1)).sum(1)
+        values["PS5min"] = (ps_cells * (radius <= 2)).sum(1)
     return values
 
 
@@ -101,7 +110,7 @@ def fit(data, train, keys):
         for k in keys:
             rule[k] = (-np.inf, np.inf)
             keep = train & passes(data, rule)
-            rule[k] = window(data[k][keep], data["label"][keep], k in ("ECAL", "PSmin", "PS3min"))
+            rule[k] = window(data[k][keep], data["label"][keep], k == "ECAL" or k in PS_CUTS)
         if previous == rule:
             break
     return rule

@@ -43,3 +43,10 @@ class PIDWindows(unittest.TestCase):
         labels = np.array([2, 0, 0, 1, 1, 2])
         self.assertEqual(window(x, labels, lower_only=True), (1, np.inf))
         self.assertEqual(window(x, labels), (1, 5))
+
+    def test_ps_outer_ring_and_distant_cell(self):
+        plane = np.zeros((1, 100))
+        plane[0, [44, 45, 46, 47]] = [10, 4, 7, 8]
+        values = features(plane, plane)
+        np.testing.assert_array_equal(values["PS3min"], [14])
+        np.testing.assert_array_equal(values["PS5min"], [21])
