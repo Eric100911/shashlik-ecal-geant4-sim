@@ -7,9 +7,6 @@
     * DetectorConfig : runtime settings for the detector geometry and materials.
     * BeamConfig : configuration constants for the particle beam used in the simulation.
 
-* Remarks
-  * C8H8 density is supplied by the detector macro.
-
 * Update Log
   * 20261212 - Demo prompt from Chi Wang and ChatGPT. Implementation by Codex. Reviewed by Chi Wang.
 
@@ -28,9 +25,6 @@
 * Namespace Description
   * Provides runtime settings for the detector geometry and materials.
 
-* Remarks
-  * C8H8 density is supplied by the detector macro.
-
 ***************************************************************************************************/
 
 namespace DetectorConfig {
@@ -38,13 +32,12 @@ namespace DetectorConfig {
 // Loaded from config/detector before initialization. Zero denotes a missing value.
 inline G4String version;
 inline G4String worldMaterial;
-inline G4String activeMaterial = "C8H8_Demo";
+inline G4String activeMaterial = "G4_POLYSTYRENE";
 inline G4int nx = 0, ny = 0, layerCount = 0;
 inline G4double cellSizeX = 0., cellSizeY = 0.;
 inline G4double spdThickness = 0., vacuumGapThickness = 0.;
 inline G4double converterThickness = 0., psThickness = 0.;
 inline G4double absorberThickness = 0., ecalActiveThickness = 0.;
-inline G4double c8h8Density = 0.;
 inline G4double worldSizeX = 0., worldSizeY = 0., worldSizeZ = 0.;
 
 void Validate();

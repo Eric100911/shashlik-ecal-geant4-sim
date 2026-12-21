@@ -54,15 +54,8 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
   auto* lead = nist->FindOrBuildMaterial("G4_Pb");
   auto* vacuum = nist->FindOrBuildMaterial("G4_Galactic");
 
-  auto* c8h8 = DetectorConfig::activeMaterial == "C8H8_Demo"
-      ? G4Material::GetMaterial("C8H8_Demo", false)
-      : nist->FindOrBuildMaterial(DetectorConfig::activeMaterial);
-  if (!c8h8 && DetectorConfig::activeMaterial == "C8H8_Demo") {
-    c8h8 = new G4Material("C8H8_Demo", DetectorConfig::c8h8Density, 2);
-    c8h8->AddElement(nist->FindOrBuildElement("C"), 8);
-    c8h8->AddElement(nist->FindOrBuildElement("H"), 8);
-  }
-  if (!c8h8) {
+  auto* active = nist->FindOrBuildMaterial(DetectorConfig::activeMaterial);
+  if (!active) {
     throw std::invalid_argument("Unknown active material: " + DetectorConfig::activeMaterial);
   }
 
@@ -74,7 +67,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
 
   const auto width = DetectorConfig::DetectorSizeX();
   const auto height = DetectorConfig::DetectorSizeY();
-  spd_ = PlaceCells("SPD", c8h8, world, DetectorConfig::spdThickness / 2.,
+  spd_ = PlaceCells("SPD", active, world, DetectorConfig::spdThickness / 2.,
                     DetectorConfig::spdThickness, {0.22, 0.48, 0.91});
   auto* gap = MakeBox("VacuumGap", vacuum, width, height, DetectorConfig::vacuumGapThickness);
   gap->SetVisAttributes(G4VisAttributes::GetInvisible());
@@ -83,7 +76,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
   converter_->SetVisAttributes(G4VisAttributes(G4Colour(0.42, 0.44, 0.50)));
   PlaceAtZ(converter_, world, DetectorConfig::ConverterFrontZ() + DetectorConfig::converterThickness / 2.);
   PlaceAtZ(gap, world, DetectorConfig::PsFrontZ() - DetectorConfig::vacuumGapThickness / 2., 1);
-  ps_ = PlaceCells("PS", c8h8, world, DetectorConfig::PsFrontZ() + DetectorConfig::psThickness / 2.,
+  ps_ = PlaceCells("PS", active, world, DetectorConfig::PsFrontZ() + DetectorConfig::psThickness / 2.,
                    DetectorConfig::psThickness, {0.97, 0.66, 0.21});
 
   // Fill one period in local coordinates, then place its complete daughter tree repeatedly.
@@ -92,7 +85,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
   absorber_ = MakeBox("EcalAbsorber", lead, width, height, DetectorConfig::absorberThickness);
   absorber_->SetVisAttributes(G4VisAttributes(G4Colour(0.67, 0.69, 0.73)));
   PlaceAtZ(absorber_, period, -DetectorConfig::ecalActiveThickness / 2.);
-  ecalActive_ = PlaceCells("EcalActive", c8h8, period, DetectorConfig::absorberThickness / 2.,
+  ecalActive_ = PlaceCells("EcalActive", active, period, DetectorConfig::absorberThickness / 2.,
                            DetectorConfig::ecalActiveThickness, {0.23, 0.66, 0.39});
   for (G4int layer = 0; layer < DetectorConfig::layerCount; ++layer) {
     PlaceAtZ(period, world, DetectorConfig::PeriodCenterZ(layer), layer);
@@ -103,13 +96,13 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
   const auto absorberX0 = DetectorConfig::layerCount * DetectorConfig::absorberThickness
                           / lead->GetRadlen();
   const auto activeX0 = DetectorConfig::layerCount * DetectorConfig::ecalActiveThickness
-                        / c8h8->GetRadlen();
+                        / active->GetRadlen();
   std::ostringstream budget;
   budget << std::setprecision(12) << "MaterialBudget world=" << world->GetMaterial()->GetName()
-         << " active=" << c8h8->GetName()
-         << " density_g_cm3=" << c8h8->GetDensity() / (CLHEP::g / CLHEP::cm3)
+         << " active=" << active->GetName()
+         << " density_g_cm3=" << active->GetDensity() / (CLHEP::g / CLHEP::cm3)
          << " Pb_X0_mm=" << lead->GetRadlen() / CLHEP::mm
-         << " C8H8_X0_mm=" << c8h8->GetRadlen() / CLHEP::mm
+         << " active_X0_mm=" << active->GetRadlen() / CLHEP::mm
          << " converter_X0=" << converterX0 << " absorber_X0=" << absorberX0
          << " active_X0=" << activeX0 << " ecal_X0=" << absorberX0 + activeX0;
   G4cout << budget.str() << G4endl;

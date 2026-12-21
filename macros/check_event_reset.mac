@@ -2,7 +2,7 @@
 # Compare event 1 of reset_check_run0.root against event 0 of reset_check_run1.root.
 /control/verbose 1
 /run/verbose 1
-/control/execute config/detector/v01.mac
+/control/execute config/detector/polystyrene.mac
 /run/initialize
 /control/execute config/beam/cell55.mac
 /production/seeds 20261112 106

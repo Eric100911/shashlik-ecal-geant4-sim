@@ -1,5 +1,5 @@
 # Non-square grid for checking strides, coordinates and layer placement.
-/control/execute config/detector/v01.mac
+/control/execute config/detector/polystyrene.mac
 /calo/version small
 /calo/geometry/nx 4
 /calo/geometry/ny 3

@@ -9,12 +9,13 @@ from pi0_clusters import HALF, PITCH
 from pi0_mass import features
 
 
-def energy_scale(data):
+def energy_scale(data, excluded_energy=None):
     train = ((data["particle"] == "gamma") & (data["beam"] == "uniform_cone")
              & (data["split"] == "train") & (data["raw_GeV"] > 0))
-    peaks = [core(data["raw_GeV"][train & (data["total_GeV"] == energy)]) for energy in ENERGIES]
+    nominal = [energy for energy in ENERGIES if energy != excluded_energy]
+    peaks = [core(data["raw_GeV"][train & (data["total_GeV"] == energy)]) for energy in nominal]
     mean, sigma, count = np.asarray(peaks).T
-    return calibrate(np.asarray(ENERGIES), mean, sigma / np.sqrt(count))
+    return calibrate(np.asarray(nominal), mean, sigma / np.sqrt(count))
 
 
 def position_terms(xy):
@@ -27,8 +28,13 @@ def position_terms(xy):
 
 
 def energy_coordinate(energy, energy_range):
-    low, high = np.log(energy_range)
-    return 2 * (np.log(np.clip(energy, *energy_range)) - low) / (high - low) - 1
+    endpoints = np.asarray(energy_range)
+    if not np.isfinite(endpoints).all() or not 0 < endpoints[0] < endpoints[1]:
+        raise ValueError("Expected a finite increasing positive energy range")
+    low, high = np.log(endpoints)
+    valid = np.isfinite(energy) & (energy > 0)
+    bounded = np.where(valid, np.clip(energy, *endpoints), np.nan)
+    return 2 * (np.log(bounded) - low) / (high - low) - 1
 
 
 def response_terms(xy, outer):
@@ -43,7 +49,8 @@ def position_at_energy(terms, energy, energy_range, coefficients):
 
 
 def response_energy(energy, design, coefficients):
-    return energy * np.exp(design @ coefficients)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        return energy * np.exp(design @ coefficients)
 
 
 def response_design(xy, outer, energy, energy_range):
@@ -52,14 +59,18 @@ def response_design(xy, outer, energy, energy_range):
     return np.concatenate((shape, shape*t), axis=-1)
 
 
-def fit(data):
-    scale = energy_scale(data)
+def fit(data, excluded_energy=None):
+    scale = energy_scale(data, excluded_energy)
     wide = (data["particle"] == "gamma") & (data["beam"] == "wideCone60mrad")
     inside = (abs(data["true_xy"]) <= HALF).all(axis=1)
     train = wide & inside & (data["raw_GeV"] > 0) & (data["split"] == "train")
+    if excluded_energy is not None:
+        train &= data["total_GeV"] != excluded_energy
     xy, outer, true_xy = (data[key][train] for key in ("xy_mm", "outer_fraction", "true_xy"))
     true_energy = data["total_GeV"][train]
     raw_energy = np.polyval(scale, data["raw_GeV"][train])
+    if not len(true_energy) or not np.isfinite(raw_energy).all() or (raw_energy <= 0).any():
+        raise ValueError("Invalid wide-angle calibration sample")
     energy_range = int(true_energy.min()), int(true_energy.max())
     terms = position_terms(xy)
     design = response_design(xy, outer, raw_energy, energy_range)

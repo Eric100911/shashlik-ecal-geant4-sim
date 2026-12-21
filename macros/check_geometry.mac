@@ -1,5 +1,5 @@
 /control/verbose 1
-/control/execute config/detector/v01.mac
+/control/execute config/detector/polystyrene.mac
 /run/initialize
 /geometry/test/recursion_start 0
 /geometry/test/recursion_depth -1

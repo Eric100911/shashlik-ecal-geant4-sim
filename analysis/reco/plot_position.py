@@ -9,7 +9,7 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 import numpy as np
 
-from v02_inputs import OUTPUT
+from tower_inputs import OUTPUT
 
 
 def plot_comparison(pairs, output):
