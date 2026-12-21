@@ -137,6 +137,7 @@ uv run --no-project python production/run_pipeline.py --manifest /path/to/manife
 
 报告、验证图表和进度记录见 [Shashlik ECAL 报告仓库](https://github.com/Eric100911/shashlik-ecal-geant4-reco-report)。
 
+- [五能点粒子鉴别](analysis/reco/PID.md) 给出 v2.3 的筛选条件、四种方案的分布图和重叠簇射检验的复算命令。
 - [前表面均匀入射样本](https://github.com/Eric100911/shashlik-ecal-geant4-reco-report/blob/main/docs/reco/uniform-face.md) 记录后续位置刻度所用独立样本的生产与验证。
 
 ```text
