@@ -1,6 +1,6 @@
 # Native ToolsSG rendering on a machine without a graphical display.
 /control/verbose 1
-/control/execute config/detector/v01.mac
+/control/execute config/detector/polystyrene.mac
 /run/initialize
 /control/execute config/beam/cell55.mac
 /production/seeds 20261112 105

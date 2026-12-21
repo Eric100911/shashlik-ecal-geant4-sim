@@ -1,7 +1,7 @@
 # Choose the viewer through Geant4's native selection.
 # On an X11 installation, launch with G4VIS_DEFAULT_DRIVER=OGLSX.
 /control/verbose 1
-/control/execute config/detector/v01.mac
+/control/execute config/detector/polystyrene.mac
 /run/initialize
 /control/execute config/beam/cell55.mac
 /production/seeds 20261112 105

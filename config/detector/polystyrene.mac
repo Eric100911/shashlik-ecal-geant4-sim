@@ -1,5 +1,5 @@
 # Full dimensions. Override individual commands before /run/initialize.
-/calo/version v01
+/calo/version v02
 /calo/world/material G4_Galactic
 /calo/world/sizeX 2 m
 /calo/world/sizeY 2 m
@@ -17,5 +17,4 @@
 /calo/ecal/layerCount 66
 /calo/ecal/absorberThickness 2 mm
 /calo/ecal/activeThickness 4 mm
-# Density inferred from the 24.1 X0 ECAL thickness, shared by SPD, PS and ECAL.
-/calo/material/c8h8Density 0.964 g/cm3
+/calo/material/activeMaterial G4_POLYSTYRENE

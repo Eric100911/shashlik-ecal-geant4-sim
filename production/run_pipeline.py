@@ -15,10 +15,10 @@ def reconstruct(manifest, output):
     scripts = REPO / "analysis/reco"
     figures = output / "figures"
     commands = (
-        ("v02_inputs.py", "--manifest", manifest, "--output", output),
-        ("v02_analysis.py", "--output", output, "--figures", figures),
-        ("v02_energy_plots.py", "--input", output / "single.npz", "--output", figures),
-        ("v02_position_plots.py", "--input", output / "position_pairs.csv",
+        ("tower_inputs.py", "--manifest", manifest, "--output", output),
+        ("reconstruct.py", "--output", output, "--figures", figures),
+        ("plot_energy.py", "--input", output / "single.npz", "--output", figures),
+        ("plot_position.py", "--input", output / "position_pairs.csv",
          "--output", figures / "position_before_after.png"),
     )
     env = dict(os.environ)
@@ -58,7 +58,7 @@ def main():
     parser.add_argument("--date", default=date.today().strftime("%Y%m%d"))
     parser.add_argument("--binary", type=Path, default=REPO / "build/calo_demo")
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--output", type=Path, default=REPO / "output/reco/v02")
+    parser.add_argument("--output", type=Path, default=REPO / "output/reco")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")

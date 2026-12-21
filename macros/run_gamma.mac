@@ -1,6 +1,6 @@
 /control/verbose 1
 /run/verbose 1
-/control/execute config/detector/v01.mac
+/control/execute config/detector/polystyrene.mac
 /run/initialize
 /production/seeds 20261112 102
 /analysis/setFileName output/phase2/gamma

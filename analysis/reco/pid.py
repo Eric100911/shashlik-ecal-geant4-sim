@@ -9,7 +9,7 @@ import awkward as ak
 import numpy as np
 import uproot
 
-from v02_inputs import LOCAL_MANIFEST, OUTPUT, PDG, READOUT, xy_maps
+from tower_inputs import LOCAL_MANIFEST, MANIFEST_PATHS, OUTPUT, PDG, READOUT, xy_maps
 
 SPECIES = ("gamma", "electron", "piplus")
 S_GRID = np.arange(101) / 10
@@ -90,10 +90,15 @@ def evaluate(samples, settings):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=LOCAL_MANIFEST)
+    parser.add_argument("--manifest", type=Path, help=f"default: {LOCAL_MANIFEST}, with archived dataset fallback")
     parser.add_argument("--output", type=Path, default=OUTPUT / "pid.json")
     args = parser.parse_args()
-    samples = read_samples(args.manifest)
+    manifest = args.manifest
+    if manifest is None:
+        manifest = next((path for path in MANIFEST_PATHS if path.is_file()), None)
+        if manifest is None:
+            parser.error(f"No manifest found. Place it at {LOCAL_MANIFEST} or pass --manifest.")
+    samples = read_samples(manifest)
     result = dict(labels=SPECIES, zero_ecal={split: [int((s[:, 2] == 0).sum()) for s in groups]
                                            for split, groups in samples.items()})
     for name, use_ecal, use_ratio in (("spd_ratio", False, True), ("spd_ratio_ecal", True, True),

@@ -1,4 +1,4 @@
-"""Synthetic regressions for shared v01/v02 reconstruction primitives."""
+"""Synthetic regressions for calorimeter reconstruction primitives."""
 
 import unittest
 
@@ -6,11 +6,11 @@ import awkward as ak
 import numpy as np
 
 from energy_fit import calibrate, core
-from energy_inputs import reconstruct, single_cluster
+from energy_inputs import single_cluster
 from pi0_clusters import find_pairs, truth
 from pi0_mass import mass
-from v02_calibration import energy_coordinate
-from v02_inputs import cluster_observables, xy_maps
+from calibration import energy_coordinate
+from tower_inputs import cluster_observables, xy_maps
 
 
 class Correctness(unittest.TestCase):
@@ -29,15 +29,38 @@ class Correctness(unittest.TestCase):
             "RAW_PS_Energy": ps, "RAW_SPD_Energy": ps*0,
             "RAW_ECAL_Energy": ecal.reshape(100, 6600),
         })
-        plane, spd = xy_maps(events, 66, 100)
+        plane, _ = xy_maps(events, 66, 100)
         seed, window = single_cluster(plane, cells)
         np.testing.assert_array_equal(seed, np.arange(100))
         np.testing.assert_array_equal(window, 67*np.eye(100))
         result = cluster_observables(window, centers, np.zeros((100, 2)))
-        old = reconstruct(ps, ecal.sum(axis=1), spd, cells)
         np.testing.assert_allclose(result["xy_mm"], centers)
-        np.testing.assert_allclose(result["xy_mm"], np.column_stack((old["x"], old["y"])))
         np.testing.assert_allclose(result["raw_GeV"], .067)
+
+    def test_shared_windows(self):
+        plane = np.zeros((4, 100))
+        plane[0, [0, 2, 1]] = [24, 12, 9]
+        plane[1, [22, 34, 23]] = [31, 20, 6]
+        plane[2, [9, 10]] = [44, 55]
+        seed, w, _ = find_pairs(plane)
+        np.testing.assert_array_equal(seed, [[0, 2], [22, 34], [10, 9], [-1, -1]])
+        np.testing.assert_allclose(w[0, :, 1], [2/3, 1/3])
+        np.testing.assert_allclose(w[1, :, 23], [1, 0])
+        np.testing.assert_array_equal(w[2].sum(axis=1), [6, 4])
+        assert w[3].sum() == 0
+
+        plane = np.zeros((6, 100))
+        plane[0, [44, 45]] = 120
+        plane[1, [44, 45, 46]] = 120
+        plane[2, [44, 45, 46, 47]] = [120, 120, 120, 130]
+        plane[3, [44, 45]] = [np.nextafter(120., np.inf), 120]
+        plane[4, [44, 55]] = 120
+        plane[5, [44, 46]] = 120
+        seed, weights, _ = find_pairs(plane)
+        np.testing.assert_array_equal(seed, [[44, -1], [45, -1], [47, -1],
+                                             [44, -1], [44, -1], [44, 46]])
+        np.testing.assert_allclose((weights * plane[:, None]).sum(axis=(1, 2)),
+                                   [240, 360, 250, 240, 240, 240])
 
     def test_plateau_boundaries_and_energy(self):
         grid = np.zeros((5, 100))

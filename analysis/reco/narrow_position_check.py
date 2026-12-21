@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from v02_calibration import predict
+from calibration import predict
 
 
 def run(cache, calibration, output):

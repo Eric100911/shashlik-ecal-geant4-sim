@@ -8,7 +8,7 @@ import math
 from datetime import datetime
 from pathlib import Path
 
-from generate_macros import PARTICLES, samples
+PARTICLES = {"gamma": "gamma", "electron": "e-", "piplus": "pi+", "pi0": "pi0"}
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -18,13 +18,17 @@ LCG = "/cvmfs/sft.cern.ch/lcg/views/LCG_110a/x86_64-el9-gcc13-opt/setup.sh"
 
 
 def prepare(base, production_date, binary, uniform_face=False):
-    tag = f"{production_date}-{VERSION}_{MATERIAL}"
+    tag = f"{production_date}-{MATERIAL}"
     base.mkdir(parents=True, exist_ok=False)
     for name in ("macros", "logs", "root", "attempts"):
         (base / name).mkdir()
     shutil.copy2(binary, base / "calo_demo")
     shutil.copytree(REPO / "config", base / "config")
-    baseline = [(p, e, c, b, n) for p, e, c, _, b, n in samples(False, None, True)]
+    baseline = [("gamma", energy, "directShower", "uniform_cone", 2000)
+                for energy in (1, 2, 5, 10, 50, 100, 200, 300)]
+    baseline += [(particle, 50, "directShower", "uniform_cone", 2000)
+                 for particle in ("electron", "piplus")]
+    baseline.append(("pi0", 10, "pi0To2Gamma", "perpendicular", 10000))
     wide = [("gamma", e, "directShower", "wideCone60mrad", 2000) for e in (1, 2, 5)]
     plan = baseline + wide
     if uniform_face:
@@ -57,7 +61,7 @@ def prepare(base, production_date, binary, uniform_face=False):
                 print(key, events, file=tasks)
                 (base / "macros" / (key + ".mac")).write_text(f"""/control/verbose 1
 /run/verbose 1
-/control/execute config/detector/v02.mac
+/control/execute config/detector/polystyrene.mac
 /run/initialize
 /production/date {production_date}
 /production/seeds {seed1} {seed2}

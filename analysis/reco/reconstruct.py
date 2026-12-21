@@ -14,8 +14,8 @@ from energy_fit import core
 from energy_inputs import ENERGIES
 from pi0_clusters import DISTANCE, HALF, PITCH, THRESHOLD
 from pi0_mass import estimate, mass
-from v02_calibration import fit, predict
-from v02_inputs import OUTPUT, TAG
+from calibration import fit, predict
+from tower_inputs import OUTPUT, TAG
 
 
 FIGURES = OUTPUT / "figures"

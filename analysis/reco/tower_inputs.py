@@ -14,9 +14,13 @@ from pi0_clusters import DISTANCE, PITCH, THRESHOLD, find_pairs, truth
 
 
 TAG = "20261215-v02_G4_POLYSTYRENE"
-LOCAL_MANIFEST = Path(f"calo-reco-{TAG}/manifest.csv")
-SERVER_MANIFEST = Path("output") / LOCAL_MANIFEST
-OUTPUT = Path("output/reco/v02")
+LOCAL_MANIFEST = Path("data/manifest.csv")
+MANIFEST_PATHS = (
+    LOCAL_MANIFEST,
+    Path(f"calo-reco-{TAG}/manifest.csv"),
+    Path(f"output/calo-reco-{TAG}/manifest.csv"),
+)
+OUTPUT = Path("output/reco")
 PDG = {"gamma": 22, "electron": 11, "piplus": 211, "pi0": 111}
 READOUT = ["RAW_PS_Energy", "RAW_ECAL_Energy", "RAW_SPD_Energy"]
 VERTEX = [f"GEN_{axis}_init" for axis in "xyz"]
@@ -100,7 +104,7 @@ def run(manifest, output):
     if not rows or len(set(names)) != len(names) or any(Path(name).name != name for name in names):
         raise ValueError("Manifest must contain unique shard filenames relative to root/")
     tags = {row["tag"] for row in rows}
-    if (len(tags) != 1 or not re.fullmatch(r"[0-9]{8}-v02_G4_POLYSTYRENE", next(iter(tags)))
+    if (len(tags) != 1 or not re.fullmatch(r"[0-9]{8}-(?:v02_)?G4_POLYSTYRENE", next(iter(tags)))
             or any(row["active_material"] != "G4_POLYSTYRENE" or row["split"] not in {"train", "test"}
                    for row in rows)):
         raise ValueError("Expected one v02 Polystyrene campaign with fixed train/test partitions")
@@ -139,12 +143,12 @@ def run(manifest, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path,
-                        help=f"default: {LOCAL_MANIFEST}, then {SERVER_MANIFEST}")
+                        help=f"default: {LOCAL_MANIFEST}, with archived dataset fallback")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
     manifest = args.manifest
     if manifest is None:
-        manifest = LOCAL_MANIFEST if LOCAL_MANIFEST.is_file() else SERVER_MANIFEST
-        if not manifest.is_file():
-            parser.error(f"Cannot find {LOCAL_MANIFEST} or {SERVER_MANIFEST}. Pass --manifest.")
+        manifest = next((path for path in MANIFEST_PATHS if path.is_file()), None)
+        if manifest is None:
+            parser.error(f"No manifest found. Place it at {LOCAL_MANIFEST} or pass --manifest.")
     run(manifest, args.output)

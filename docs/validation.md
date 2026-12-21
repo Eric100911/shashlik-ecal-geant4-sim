@@ -12,7 +12,7 @@
 
 ## C8H8 密度扫描
 
-[复现命令](configuration.md) · [最终清单](../output/phase21/density/manifest.csv) · [结果 CSV](../output/phase21/density/density_scan.csv) · [诊断图](../output/phase21/density/density_scan.png)
+[历史复现入口](../CHANGELOG.md) · [最终清单](../output/phase21/density/manifest.csv) · [结果 CSV](../output/phase21/density/density_scan.csv) · [诊断图](../output/phase21/density/density_scan.png)
 
 5 GeV 总能量电子沿 +z 穿过 cell 55 中心。每点 200 个独立事例。三个灵敏组件共同改变密度。最终结果取自 density 目录，早期用动能换算的 scan 目录不参与统计。Geant4 对带单位命令的转换会带来约 10⁻⁶ g/cm³ 以内的微小舍入，分析使用 metadata 中的实际密度。ROOT 回读检查了事例数、真值、数组形状、有限性、非负性和种子。
 

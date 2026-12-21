@@ -11,8 +11,8 @@ from scipy.stats import norm
 
 from energy_fit import core, estimate, model, resolution
 from energy_inputs import ENERGIES
-from v02_calibration import energy_scale
-from v02_inputs import OUTPUT
+from calibration import energy_scale
+from tower_inputs import OUTPUT
 
 
 def plot_spectra(output, nominal, spectra, peaks, calibrated):

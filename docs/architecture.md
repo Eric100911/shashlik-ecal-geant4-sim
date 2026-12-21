@@ -6,9 +6,9 @@
 
 ## 配置生效的时机
 
-`DetectorConstruction` 持有 [DetectorMessenger](../src/DetectorMessenger.cc)。每条 `/calo/` 指令在 PreInit 状态修改 [DetectorConfig](../include/DetectorConfig.hh) 中的运行时参数。基础值来自 [v01.mac](../config/detector/v01.mac)，派生尺寸、坐标及展平步长随用随算。`Construct()` 首先校验完整性、体素编号范围及 World 包含关系。初始化后重新配置需启动新进程。
+`DetectorConstruction` 持有 [DetectorMessenger](../src/DetectorMessenger.cc)。每条 `/calo/` 指令在 PreInit 状态修改 [DetectorConfig](../include/DetectorConfig.hh) 中的运行时参数。基础值来自 [polystyrene.mac](../config/detector/polystyrene.mac)，派生尺寸、坐标及展平步长随用随算。`Construct()` 首先校验完整性、体素编号范围及 World 包含关系。初始化后重新配置需启动新进程。
 
-动作对象可能先于 macro 创建。RunAction 在构造时绑定三个空 vector，在每个 Run 打开文件后写入一行 metadata。EventAction 在每个事例开始时通过 `assign` 设置正确长度并清零，绑定的 vector 对象地址保持不变。下文数字对应 v01。
+动作对象可能先于 macro 创建。RunAction 在构造时绑定三个空 vector，在每个 Run 打开文件后写入一行 metadata。EventAction 在每个事例开始时通过 `assign` 设置正确长度并清零，绑定的 vector 对象地址保持不变。
 
 ## 几何与单元身份
 
